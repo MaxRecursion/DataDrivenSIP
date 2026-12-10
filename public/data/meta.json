@@ -1,8 +1,8 @@
 {
-  "builtAt": "2026-12-09T11:47:52.838Z",
+  "builtAt": "2026-12-10T14:40:30.040Z",
   "fundCount": 1027,
-  "navAsOf": "2026-12-08",
+  "navAsOf": "2026-12-09",
   "pipelineVersion": "1.0.0",
-  "dataVersion": "2026-12-08.fe6148b1",
+  "dataVersion": "2026-12-09.41b5ddc2",
   "source": "mfapi.in"
 }

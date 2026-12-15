@@ -87,7 +87,10 @@ Two halves that never mix:
 - **Everything a crawler reads comes from `src/lib/seo.ts`**, which is pure and shared by
   `scripts/prerender.ts` and the running app — a title format that drifts between the two is a
   bug nobody sees until a share preview contradicts the tab. The prerender writes `robots.txt`,
-  `sitemap.xml` and `funds.html` alongside the 1002 pages.
+  `sitemap.xml` and `funds.html` alongside the 1002 pages, and `404.html`, which Vercel serves
+  with a real 404 at any path it has no file for. Never rewrite `/f/:code` to the home page in
+  `vercel.json`: every covered fund has its own file, so such a rule only ever answers made-up
+  codes, with a 200 and the home page's canonical (`tests/rules/hosting.test.ts`).
 - **Every fund page's title and description state that fund's own answer.** 1001 pages sharing a
   sentence is a duplicate-content signal, not a keyword win, and `tests/rules/seo-corpus.test.ts`
   sweeps all of them for a collision. AMFI publishes a few schemes under a name it shares with

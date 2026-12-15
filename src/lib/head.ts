@@ -8,7 +8,7 @@
  * functions in `seo.ts`, or hydration quietly replaces a page's own title with something else.
  * It did exactly that until 2026-09-27, putting one shared sentence back on all 1001 fund pages.
  */
-import { ROBOTS_INDEX, ROBOTS_NOINDEX, SITE_NAME } from "./seo";
+import { NOT_FOUND_TITLE, ROBOTS_INDEX, ROBOTS_NOINDEX } from "./seo";
 
 function setMeta(keyName: "name" | "property", key: string, value: string): void {
   let tag = document.head.querySelector(`meta[${keyName}="${key}"]`);
@@ -79,13 +79,14 @@ export function navAsOfFromDocument(): string | undefined {
 }
 
 /**
- * A path the site has no page for. The host answers every unknown path with the shell and a 200,
- * so the status can't say "missing"; a noindex, and a canonical that doesn't claim the home page's
- * content for this URL, is how the page says it instead.
+ * A path the site has no page for. Vercel answers those with the prerendered 404, whose head
+ * already says this; the Workers mirror answers them with the home page's shell and a 200, and
+ * client-side navigation fetches no document at all. For those two, this is what says "missing":
+ * a noindex, and no canonical claiming the home page's content for this URL.
  */
 export function setNotFoundHead(): void {
   if (typeof document === "undefined") return;
-  document.title = `Page not found — ${SITE_NAME}`;
+  document.title = NOT_FOUND_TITLE;
   setMeta("name", "robots", ROBOTS_NOINDEX);
   document.head.querySelector('link[rel="canonical"]')?.remove();
 }

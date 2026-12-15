@@ -32,6 +32,8 @@ import {
   fundsDescription,
   headTags,
   llmsTxt,
+  NOT_FOUND_TITLE,
+  notFoundHeadTags,
   robotsTxt,
   sharedNames,
   sitemapXml,
@@ -198,6 +200,27 @@ describe("head tags", () => {
     });
     expect(withLd).toContain('<script type="application/ld+json">');
     expect(withLd.toLowerCase()).not.toContain("</script><img>");
+  });
+});
+
+describe("the not-found page's head", () => {
+  // One file answers every unknown URL with a 404, so it may name none of them, and naming the
+  // home page instead is the soft 404 it replaced.
+  const tags = notFoundHeadTags();
+
+  it("asks to stay out of the index", () => {
+    expect(tags).toContain('<meta name="robots" content="noindex, follow" />');
+    expect(tags).not.toContain("index, follow, max-image-preview");
+  });
+
+  it("names no URL, and so no canonical, no Open Graph URL and no structured data", () => {
+    expect(tags).not.toContain('rel="canonical"');
+    expect(tags).not.toContain("og:url");
+    expect(tags).not.toContain("application/ld+json");
+  });
+
+  it("is titled as missing, under the site's name", () => {
+    expect(NOT_FOUND_TITLE).toBe(`Page not found — ${SITE_NAME}`);
   });
 });
 

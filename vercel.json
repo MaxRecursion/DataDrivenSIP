@@ -5,8 +5,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/support", "destination": "/" },
-    { "source": "/f/:code", "destination": "/" }
+    { "source": "/support", "destination": "/" }
   ],
   "headers": [
     {

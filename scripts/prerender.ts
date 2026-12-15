@@ -30,6 +30,8 @@ import {
   fundTitle,
   fundsDescription,
   headTags,
+  NOT_FOUND_TITLE,
+  notFoundHeadTags,
   sharedNames,
   DEFAULT_ORIGIN,
   llmsTxt,
@@ -76,29 +78,33 @@ function inlineStylesheet(template: string, css: string): string {
   return template.replace(link, () => `<style>${css}</style>`);
 }
 
+/** A page that belongs in the index, or the one page that is served wherever no page exists. */
+type PageHead =
+  | { description: string; canonical: string; jsonLd?: string[] }
+  | { notFound: true };
+
 function page(
   template: string,
   parts: {
     path: string;
     markup: string;
     title: string;
-    description: string;
-    canonical: string;
     meta: Meta;
-    jsonLd?: string[];
     fund?: FundArtifact;
     index?: IndexRow[];
-  },
+  } & PageHead,
 ): string {
   const head = [
     `<meta name="data-version" content="${escapeAttribute(parts.meta.dataVersion)}" />`,
     `<meta name="nav-as-of" content="${escapeAttribute(parts.meta.navAsOf)}" />`,
-    headTags({
-      title: parts.title,
-      description: parts.description,
-      canonical: parts.canonical,
-      ...(parts.jsonLd ? { jsonLd: parts.jsonLd } : {}),
-    }),
+    "notFound" in parts
+      ? notFoundHeadTags()
+      : headTags({
+          title: parts.title,
+          description: parts.description,
+          canonical: parts.canonical,
+          ...(parts.jsonLd ? { jsonLd: parts.jsonLd } : {}),
+        }),
   ].join("\n    ");
 
   // The page's own data, inlined so it paints without a request: a fund's artifact on a fund
@@ -243,6 +249,30 @@ async function main(): Promise<void> {
     sitemap.push({ path: `/f/${fund.code}`, lastmod: fund.navTo, changefreq: "weekly", priority: "0.7" });
     written++;
   }
+
+  /**
+   * The not-found page. Vercel serves `dist/404.html`, with a 404 status, for any path it has no
+   * file for — unknown fund codes included, now that vercel.json no longer rewrites `/f/:code` to
+   * the home page. That rewrite answered every made-up fund URL with a 200 and the home page's
+   * canonical: a soft 404 for crawlers that don't run the script, and the home page's title in any
+   * preview. It is built from the fund route with no code, which is the app's own "isn't covered"
+   * state, so a reader who lands here still gets the search box. It is built for `/404`, so at any
+   * other path main.tsx renders it fresh rather than hydrating, and the route then says the same
+   * thing for whatever URL was asked for. It is not in the sitemap.
+   *
+   * The Workers mirror ignores it: `single-page-application` there serves the shell instead, and
+   * the app's own noindex covers that case (`setNotFoundHead`).
+   */
+  await writeFile(
+    join(dist, "404.html"),
+    page(template, {
+      path: "/404",
+      markup: render("/404", { dataVersion: meta.dataVersion, navAsOf: meta.navAsOf }),
+      title: NOT_FOUND_TITLE,
+      meta,
+      notFound: true,
+    }),
+  );
 
   await writeFile(join(dist, "sitemap.xml"), sitemapXml(origin, sitemap));
   await writeFile(join(dist, "robots.txt"), robotsTxt(origin));

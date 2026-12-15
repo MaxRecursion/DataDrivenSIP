@@ -223,3 +223,16 @@ test("a path with no page tells crawlers not to index it", async ({ page }) => {
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
 });
+
+test("the 404 page says so in its own HTML, before any script runs", async ({ request }) => {
+  // Vercel serves this file, with a 404, at every path it has no file for. wrangler dev falls back
+  // to the SPA shell instead, so the file is fetched by name here rather than through a missing URL.
+  const html = await (await request.get("/404.html")).text();
+  expect(html).toContain('<meta name="robots" content="noindex, follow" />');
+  expect(html).not.toContain('rel="canonical"');
+  expect(html).not.toContain("og:url");
+  expect(html).toContain("<title>Page not found — Tithi</title>");
+  expect(html).toContain('data-prerendered="/404"');
+  // The app shell, not a bare error: the reader still gets the search box and the reason.
+  expect(html).toContain("This fund isn’t covered");
+});

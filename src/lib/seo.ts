@@ -201,6 +201,9 @@ export function fundsDescription(count: number): string {
   );
 }
 
+/** The title of a path the site has no page for: the prerendered 404 and the running app's alike. */
+export const NOT_FOUND_TITLE = `Page not found — ${SITE_NAME}`;
+
 // -----------------------------------------------------------------------------------------------
 // Head tags
 
@@ -249,6 +252,17 @@ export function headTags(tags: HeadTags): string {
   }
 
   return lines.join("\n    ");
+}
+
+/**
+ * The head of the not-found page, which the host serves with a 404 at every URL it has no file for.
+ *
+ * A noindex and nothing else: no canonical, no Open Graph URL and no structured data. The one file
+ * answers every unknown URL, so any address it named would be the wrong one for all but one of them
+ * — and naming the home page instead is exactly the soft 404 this page exists to replace.
+ */
+export function notFoundHeadTags(): string {
+  return `<meta name="robots" content="${ROBOTS_NOINDEX}" />`;
 }
 
 // -----------------------------------------------------------------------------------------------

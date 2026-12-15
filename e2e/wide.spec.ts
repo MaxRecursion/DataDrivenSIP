@@ -17,13 +17,17 @@ const SCREENS = [
 ];
 
 /**
- * Funds whose copy runs long in different places, so one short page can't pass alone. The last
- * four are the longest on the page in the dashboard's two tallest columns across all 999
+ * Funds whose copy runs long in different places, so one short page can't pass alone. Four of
+ * them were the longest on the page in the dashboard's two tallest columns across all 999
  * published funds as of 2026-09-18 (answer and caveats; confidence and matters). A nightly
  * refresh can reorder that ranking, but copy length moves with the branches taken, not with
  * NAV figures, so these stay near the top.
+ *
+ * A fund can also leave the data, and then its page is simply gone: 148750 dropped out on
+ * 2026-11-28. 118794 took its place as one of the tallest dashboards at 1920×960 in a sweep of
+ * all 1030 published funds on 2026-12-15 (seven tied, at 854px of grid).
  */
-const FUNDS = [119775, 151713, 145137, 148507, 148750, 151040, 151113];
+const FUNDS = [119775, 151713, 145137, 148507, 118794, 151040, 151113];
 
 for (const screen of SCREENS) {
   test.describe(`${screen.name} (${screen.width}×${screen.height})`, () => {

@@ -85,9 +85,8 @@ test("typing replaces the trending list with ordinary search matches", async ({ 
 test("a missing trending file leaves the field quiet rather than broken", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  // What Workers actually does for a missing file: the app shell, as HTML, with a 200.
   await page.route("**/data/trending.json", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
+    route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html>" }),
   );
 
   await page.goto("/");

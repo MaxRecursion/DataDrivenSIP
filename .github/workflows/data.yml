@@ -104,7 +104,7 @@ jobs:
 
           NAV_AS_OF=$(jq -r .navAsOf public/data/meta.json)
           git add public/data
-          # Never [skip ci]: Workers Builds honours it, and this commit is what has to deploy.
+          # Never [skip ci]: this commit is what has to deploy.
           git commit -m "chore(data): NAVs to ${NAV_AS_OF}"
 
           for attempt in 1 2 3; do
@@ -134,5 +134,5 @@ jobs:
             fi
             sleep 20
           done
-          echo "::error::production still on a different dataVersion after 30 minutes — a failed Workers Build, a Fontshare outage, or a push that didn't trigger a deploy"
+          echo "::error::production still on a different dataVersion after 30 minutes — a failed Vercel build, a font download that failed, or a push that didn't trigger a deploy"
           exit 1

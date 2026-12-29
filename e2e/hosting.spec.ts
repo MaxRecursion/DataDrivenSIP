@@ -1,27 +1,47 @@
 import { expect, test } from "@playwright/test";
 
-// These run against `wrangler dev`, which serves the site exactly as Cloudflare Workers
-// static assets does in production, including _headers (PLAN.md D20). They only need HTTP,
-// so they run once rather than per device.
+// Vercel's routing, from vercel.json: locally through scripts/serve.ts, or on a real deployment
+// with E2E_BASE_URL. They only need HTTP, so they run once rather than per device.
 test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "HTTP-only checks run once");
 });
 
-test("an app route falls back to the shell with a 200", async ({ request }) => {
+test("a fund URL serves that fund's own page, old parameters and all", async ({ request }) => {
   const response = await request.get("/f/119775?salary=28&buffer=2");
   expect(response.status()).toBe(200);
-  expect(await response.text()).toContain('id="root"');
+  expect(await response.text()).toContain('data-prerendered="/f/119775"');
 });
 
-test("a missing data file returns the shell, so the client must check the content type", async ({ request }) => {
-  // Workers static assets has no per-directory 404: an unknown fund code gets index.html
-  // with a 200. That is why the client treats a non-JSON content type as "not covered", and
-  // why fund data is fetched from a path carrying the data version, so a cached miss is
-  // retired by the next build rather than living for a year.
-  const response = await request.get("/data/funds/000000.json");
-  expect(response.status()).toBe(200);
-  expect(response.headers()["content-type"]).toContain("text/html");
-  expect(await response.text()).toContain('id="root"');
+test("each page has one URL", async ({ request }) => {
+  for (const [asked, served] of [
+    ["/f/119775.html", "/f/119775"],
+    ["/funds/", "/funds"],
+    ["/index.html", "/"],
+  ] as const) {
+    const response = await request.get(asked, { maxRedirects: 0 });
+    expect(response.status(), asked).toBe(308);
+    expect(response.headers()["location"], asked).toBe(served);
+  }
+});
+
+test("a path with no file gets the 404 page and a real 404", async ({ request }) => {
+  for (const path of ["/f/999999999", "/nothing-here", "/data/funds/000000.json"]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+    expect(await response.text(), path).toContain('data-prerendered="/404"');
+  }
+});
+
+test("the published data is fetchable but kept out of the index", async ({ request }) => {
+  const meta = await request.get("/data/meta.json");
+  expect(meta.status()).toBe(200);
+  expect(meta.headers()["x-robots-tag"]).toBe("noindex");
+  expect(meta.headers()["cache-control"]).toBe("public, max-age=300");
+
+  const { dataVersion } = (await meta.json()) as { dataVersion: string };
+  const fund = await request.get(`/data/${dataVersion}/funds/119775.json`);
+  expect(fund.headers()["x-robots-tag"]).toBe("noindex");
+  expect(fund.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
 });
 
 test("fonts and hashed assets are cached immutably, index.html is not", async ({ request }) => {

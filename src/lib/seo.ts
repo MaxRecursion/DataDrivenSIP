@@ -390,7 +390,7 @@ export function directoryJsonLd(
 
 /**
  * Crawling is allowed everywhere. The data files are excluded from the index by an
- * `X-Robots-Tag` header in `public/_headers` rather than by a `Disallow` here, because a
+ * `X-Robots-Tag` header in `vercel.json` rather than by a `Disallow` here, because a
  * disallowed URL is one Google never fetches and so never sees the noindex on — a URL blocked in
  * robots.txt can still be listed, without its content. Letting it be fetched and told no is the
  * combination that actually keeps JSON out of the results.

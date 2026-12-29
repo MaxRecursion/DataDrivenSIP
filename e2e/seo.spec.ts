@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
  * What a crawler actually gets, served the way production serves it.
  *
  * The unit tests cover what the strings say; these cover the things only the real server can
- * answer. Is `/funds` reachable at all, or does Workers hand back the SPA shell for it? Are the
+ * answer. Is `/funds` reachable at all, or does the host hand back something else for it? Are the
  * thousand links in the HTML, or only after JavaScript runs? Does `robots.txt` exist at the root
  * where a crawler looks for it, and does the sitemap it names parse?
  *
@@ -229,9 +229,7 @@ test("a path with no page tells crawlers not to index it", async ({ page }) => {
 });
 
 test("the 404 page says so in its own HTML, before any script runs", async ({ request }) => {
-  // Vercel serves this file, with a 404, at every path it has no file for. wrangler dev falls back
-  // to the SPA shell instead, so the file is fetched by name here rather than through a missing URL.
-  const html = await (await request.get("/404.html")).text();
+  const html = await (await request.get("/f/999999999")).text();
   expect(html).toContain('<meta name="robots" content="noindex, follow" />');
   expect(html).not.toContain('rel="canonical"');
   expect(html).not.toContain("og:url");

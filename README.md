@@ -58,7 +58,9 @@ pnpm dev
 `pnpm pipeline` rebuilds the fund data. `pnpm theme:css` regenerates the palette blocks in
 `src/styles/index.css` from the table in `src/lib/theme.ts`.
 `pnpm typecheck && pnpm test && pnpm build` is the gate every commit has to pass, and
-`pnpm e2e` runs the Playwright suite against `wrangler dev`.
+`pnpm e2e` runs the Playwright suite against the built site, served by the rules in
+`vercel.json` (`pnpm preview`). Vercel deploys every push to `main` to
+<https://tithi.maxrecursion.dev>.
 
 `PLAN.md` is the design and the source of truth for every decision in here. `CLAUDE.md`
 holds the invariants that survive a change of author.

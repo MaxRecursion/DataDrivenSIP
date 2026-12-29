@@ -3,7 +3,6 @@ dist/
 .prerender/
 .ci-public/
 .probe/
-.wrangler/
 
 # Fontshare fonts are fetched at build time and must never be committed (ITF FFL 2.0).
 public/fonts/

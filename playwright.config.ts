@@ -24,12 +24,11 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          // The same runtime and routing that production uses: Workers static assets from
-          // wrangler.jsonc, including _headers and the SPA fallback (PLAN.md D20).
-          command: `pnpm exec wrangler dev --port ${port} --ip 127.0.0.1`,
+          // The built site under production's own rules, read from vercel.json: its headers, its
+          // clean URLs and its real 404 (scripts/serve.ts).
+          command: `pnpm preview --port ${port}`,
           url: baseURL,
           reuseExistingServer: !process.env.CI,
-          env: { WRANGLER_SEND_METRICS: "false" },
           timeout: 60_000,
         },
       }),

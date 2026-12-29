@@ -123,7 +123,7 @@ function page(
     .join("");
 
   let html = template;
-  // The path, not just a flag: Workers answers an unknown path with this same file, and only
+  // The path, not just a flag: Vercel answers an unknown path with 404.html, and only
   // the page built for the path being loaded can be hydrated onto.
   html = replaceOnce(
     html,
@@ -244,7 +244,7 @@ async function main(): Promise<void> {
         ]),
       ],
     });
-    // Flat files: Workers serves f/119775.html at /f/119775 with no redirect.
+    // Flat files: `cleanUrls` in vercel.json serves f/119775.html at /f/119775 with no redirect.
     await writeFile(join(dist, "f", `${fund.code}.html`), html);
     sitemap.push({ path: `/f/${fund.code}`, lastmod: fund.navTo, changefreq: "weekly", priority: "0.7" });
     written++;
@@ -259,9 +259,6 @@ async function main(): Promise<void> {
    * here still gets the search box and a link to every fund. It is built for `/404`, so at any
    * other path main.tsx renders it fresh rather than hydrating, and the route then says the same
    * thing for whatever URL was asked for. It is not in the sitemap.
-   *
-   * The Workers mirror ignores it: `single-page-application` there serves the shell instead, and
-   * the app's own noindex covers that case (`setNotFoundHead`).
    */
   await writeFile(
     join(dist, "404.html"),

@@ -1,7 +1,7 @@
-# One-time setup: GitHub Actions and Cloudflare
+# One-time setup: GitHub Actions and Vercel
 
-Both parts are done. This is now a record of how the project is wired, plus the one piece
-of tidying still outstanding.
+Both parts are done. This is now a record of how the project is wired, plus the one piece of
+tidying still outstanding: turning Cloudflare off.
 
 ## 1. GitHub Actions can push commits — done
 
@@ -13,45 +13,29 @@ One thing to avoid: don't add a branch protection rule or ruleset on `main` that
 pull requests. The nightly job pushes to `main` directly. If you ever want protection, tell
 me first and I'll adjust the job.
 
-## 2. Cloudflare — done, on Workers rather than Pages
+## 2. Vercel — done
 
-The site is deployed by **Cloudflare Workers Builds** from this repo:
+Vercel is the only host. It builds every push to `main` and serves it at
+<https://tithi.maxrecursion.dev>, and builds every other branch as a preview.
 
-- **Project:** `sip-date-planner`
-- **Production:** <https://tithi.maxrecursion.dev> (Vercel). The old Workers URL,
-  <https://sip-date-planner.kulkarniakshay1989.workers.dev>, still serves the same build; its pages name the Vercel URL as canonical.
-- **Previews:** `*-sip-date-planner.kulkarniakshay1989.workers.dev`, one per branch
+`vercel.json` in the repo root is the whole configuration: the build command, clean URLs, the
+cache and `X-Robots-Tag` headers, and one rewrite for `/support`. No server code runs. A path with
+no file gets `404.html` with a real 404.
 
-The plan originally called for Cloudflare Pages, because Pages returns a real 404 for a
-missing file in a subdirectory. Cloudflare's dashboard now steers Git imports to Workers,
-and Workers is where their investment goes, so the project pivoted (PLAN.md D20). The one
-behaviour we lose is handled in code: fund data is fetched from a path that carries the
-data version, and the client checks the content type before parsing.
-
-`wrangler.jsonc` in the repo root defines the deployment. It has no `main`, so no server
-code runs; it only serves the files in `dist`.
-
-### Still to do: delete the stray Worker
-
-An earlier attempt created a second Worker called **`datadrivensip`**, still connected to
-this repo. It has no config to build from, so it fails on every pull request and adds a red
-check. Delete it:
-
-1. Go to <https://dash.cloudflare.com> → **Workers & Pages**.
-2. Open **datadrivensip** → **Settings** → scroll to the bottom → **Delete**.
-
-Nothing depends on it. `sip-date-planner` is the live project.
-
-### Checking the deployment from the terminal
-
-`wrangler` is signed in, so the dashboard isn't needed for day-to-day checks:
+To serve the production build locally under the same rules:
 
 ```bash
-pnpm exec wrangler deployments list
+pnpm build && pnpm preview
 ```
 
-To serve the production build locally with the same routing Cloudflare uses:
+## 3. Cloudflare — removed from the repo, still to be turned off
 
-```bash
-pnpm build && pnpm exec wrangler dev
-```
+The site ran on Cloudflare Workers until 2026-12-29. Nothing in the repo refers to it any more, but
+the connection lives in the Cloudflare account, so only its owner can end it. Until then Cloudflare
+still tries to build each push, and the last build stays up at its `workers.dev` address.
+
+1. Go to <https://dash.cloudflare.com> and open **Workers & Pages**.
+2. Delete **sip-date-planner** from its settings. That ends the builds and takes the copy down.
+3. Delete **datadrivensip** too, if it is still there. It is an earlier attempt that never worked.
+4. On GitHub, under Settings → Applications, remove **Cloudflare Workers and Pages** if no other
+   project uses it.

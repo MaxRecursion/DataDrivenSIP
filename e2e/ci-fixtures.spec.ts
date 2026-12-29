@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * build, so it's skipped unless CI_FIXTURES=1:
  *
  *   pnpm build:ci
- *   CI_FIXTURES=1 pnpm exec wrangler dev --port 4173 --ip 127.0.0.1 &
+ *   pnpm preview &
  *   CI_FIXTURES=1 pnpm e2e e2e/ci-fixtures.spec.ts
  *
  * Not part of the main e2e run: the rest of the suite exercises real published funds by code
@@ -39,11 +39,11 @@ for (const code of [...FROZEN, ...SYNTHETIC]) {
   });
 }
 
-test("a code outside the frozen set falls back to the shell rather than a stale answer", async ({
+test("a code outside the frozen set is not covered, rather than a stale answer", async ({
   page,
 }) => {
   const response = await page.goto("/f/999999");
-  expect(response?.status()).toBe(200);
+  expect(response?.status()).toBe(404);
   await expect(page.getByText(/isn.t covered/i)).toBeVisible();
 });
 

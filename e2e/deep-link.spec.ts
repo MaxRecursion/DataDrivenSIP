@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Phase 4's gate: a deep link has to work on a cold load, with and without parameters, and
-// without a hydration mismatch. These run against `wrangler dev`, which routes exactly as
-// production does (PLAN.md D20).
+// without a hydration mismatch. These run under production's routing (scripts/serve.ts).
 
 const FUND = {
   code: 119775,
@@ -120,12 +119,13 @@ test("a deep link with parameters renders fresh instead of hydrating", async ({ 
 test("an uncovered fund code says so rather than failing", async ({ page }) => {
   const errors = watchForErrors(page);
 
-  // No file exists for this path, so Workers serves the home page's HTML: the app must not
-  // hydrate onto it, and the missing data file comes back as HTML with a 200.
-  await page.goto("/f/999999");
+  // No file exists for this path, so the 404 page is served: the app must not hydrate onto it.
+  const response = await page.goto("/f/999999");
+  expect(response?.status()).toBe(404);
 
   await expect(page.getByRole("heading", { level: 1, name: "This fund isn’t covered" })).toBeVisible();
-  expect(errors).toEqual([]);
+  // The browser logs the two 404s itself, for the page and for its data file. Nothing else may be.
+  expect(errors.filter((error) => !error.includes("status of 404"))).toEqual([]);
 });
 
 test("a malformed fund code is not read as a fund", async ({ page }) => {

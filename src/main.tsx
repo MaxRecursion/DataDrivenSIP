@@ -49,8 +49,8 @@ const tree = (
 );
 
 /**
- * Hydration needs markup built for exactly this view. Two ways it wouldn't be: Workers serves
- * the home page's HTML for any path it has no file for, and parameters change what the app
+ * Hydration needs markup built for exactly this view. Two ways it wouldn't be: Vercel serves
+ * the 404 page's HTML for any path it has no file for, and parameters change what the app
  * renders. In either case, render fresh rather than hydrate onto markup that doesn't match.
  */
 const builtFor = document.documentElement.dataset.prerendered;

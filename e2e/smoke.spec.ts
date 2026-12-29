@@ -68,7 +68,7 @@ test("the page is drawn in its own fonts, not their fallbacks", async ({ page })
   expect(await drawnWith("[data-rupee-ticker]")).toEqual(["Caprasimo", "Figtree"]);
 });
 
-test("an app route falls back to the SPA shell", async ({ page }) => {
+test("an old link with parameters still opens the fund", async ({ page }) => {
   await page.goto("/f/119775?salary=28&buffer=2");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

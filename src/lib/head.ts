@@ -80,9 +80,8 @@ export function navAsOfFromDocument(): string | undefined {
 
 /**
  * A path the site has no page for. Vercel answers those with the prerendered 404, whose head
- * already says this; the Workers mirror answers them with the home page's shell and a 200, and
- * client-side navigation fetches no document at all. For those two, this is what says "missing":
- * a noindex, and no canonical claiming the home page's content for this URL.
+ * already says this, but client-side navigation fetches no document. There, this is what says
+ * "missing": a noindex, and no canonical claiming the last page's content for this URL.
  */
 export function setNotFoundHead(): void {
   if (typeof document === "undefined") return;

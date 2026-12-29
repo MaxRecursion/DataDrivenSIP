@@ -121,7 +121,7 @@ Two halves that never mix:
   not. There is no `FAQPage` on a page without an FAQ, no rating, no review, and no `SearchAction`, because there
   is no URL that takes a query string. Marking up invisible content is how a site loses rich
   results rather than earning them.
-- The published data is kept out of the index by `X-Robots-Tag: noindex` in `_headers`, never by
+- The published data is kept out of the index by `X-Robots-Tag: noindex` in `vercel.json`, never by
   a `Disallow` in robots.txt: a URL Google cannot fetch is one it can still list without content.
 - SEO is not a promise about a head term. "Mutual fund", "investment" and "SIP" are won with
   links, brand and time; what these pages can win is the question they answer, which is why the
@@ -212,19 +212,17 @@ them on 2026-09-15, so `PLAN.md` is the source of truth.
     strings go to WAAPI.
   - Motion doesn't manage `will-change`.
   - `reducedMotion="user"` still animates opacity.
-- Hosting is Cloudflare **Workers static assets**, not Pages (PLAN.md D20). Verified on the
-  live Worker and with `wrangler dev`: `_headers` is honoured, `/f/{code}` falls back to the
-  shell, and a missing `/data/**.json` returns index.html with a 200 and whatever cache
-  header matched. That is why data URLs carry the data version and the client checks the
-  content type before parsing.
-- Pages facts below stay true if the project ever moves back (verified with
-  `wrangler pages dev`):
-  - `/* /index.html 200` in `_redirects` is rejected as an infinite loop.
-  - SPA fallback works as long as there's no top-level `404.html`.
-  - A missing JSON file returns `index.html` with 200 unless a nested `data/404.html`
-    exists. The build must write that file into `dist/`, because the pipeline replaces
-    `public/data`.
-  - Overlapping `_headers` rules comma-join their `Cache-Control` values.
+- Hosting is **Vercel only**, at https://tithi.maxrecursion.dev, since 2026-12-29 at the user's
+  request. Cloudflare Workers ran the site before and mirrored it after (PLAN.md D20, superseded),
+  so don't bring back `wrangler` or a `_headers` file. `vercel.json` is the whole configuration.
+  Measured on the live site:
+  - `/f/{code}` serves `f/{code}.html`. The `.html` form and a trailing slash both 308 to it.
+  - A path with no file gets `404.html` with a real 404, and a missing `/data/**.json` is the same.
+    It still takes any header rule it matches, so a missing fund file is a 404 marked immutable.
+    The version in its path is what retires it.
+  - `scripts/serve.ts` reproduces those rules from `vercel.json` for the e2e suite, Lighthouse and
+    `pnpm preview`. `E2E_BASE_URL=https://tithi.maxrecursion.dev pnpm e2e` runs the same specs
+    against the real thing, and both must pass.
 - Fontshare's licence (ITF FFL 2.0) — applied to Cabinet Grotesk and Satoshi, which the
   2026-10-22 restyle replaced. Kept because it is the reason the fetch-at-build mechanism
   exists, and it applies again the moment a Fontshare face comes back:
@@ -269,7 +267,7 @@ is different. Don't reintroduce an animation library without re-measuring the to
 - Before every commit: `pnpm typecheck && pnpm test && pnpm build`.
 - Conventional commits (`feat:`, `fix:`, `test:`, `chore:`, `ci:`, `docs:`, `perf:`).
 - Phases 5–7: take Playwright screenshots, look at them, critique before calling the gate.
-- Screenshots run against `wrangler dev`, which serves `dist/`. Run `pnpm build` first or you
+- Screenshots run against `pnpm preview`, which serves `dist/`. Run `pnpm build` first or you
   will critique the previous build and conclude your change did nothing.
 - `pnpm build:ci` builds from `e2e/fixtures/data` instead of the real `public/data` (PLAN.md
   §10). It exists and is proven in its own CI job, but the main CI gate still builds from real

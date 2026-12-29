@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
  * The answer, in a browser: the page names the SIP day with the highest full-history XIRR,
  * the calendar prints every day's figure, and the shading compares each one to today.
  *
- * These run against real published funds on `wrangler dev`. A nightly refresh moves the
+ * These run against real published funds. A nightly refresh moves the
  * numbers, so almost nothing here asserts which date won — the assertions are that the page
  * agrees with itself and with the rule, both of which survive any refresh.
  */

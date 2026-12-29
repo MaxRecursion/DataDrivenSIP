@@ -37,8 +37,8 @@ describe("loadFund", () => {
     expect(asked).toEqual([`/data/${VERSION}/funds/119775.json`]);
   });
 
-  it("treats the app shell as 'not covered', which is what a missing file returns", async () => {
-    // Workers answers an unknown data path with index.html and a 200 (PLAN.md D20).
+  it("treats the app shell as 'not covered'", async () => {
+    // `vite dev` answers an unknown data path with index.html and a 200.
     const { fetcher } = fakeFetch({});
     expect(await loadFund(999999, fetcher)).toEqual({ ok: false, reason: "not-covered" });
   });

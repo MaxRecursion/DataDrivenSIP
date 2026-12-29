@@ -1,14 +1,14 @@
 /**
- * D13's numbers, run against the same `wrangler dev` runtime the e2e suite uses (PLAN.md D20):
- * routing, `_headers` and the SPA fallback all behave as production does, which a plain static
- * file server wouldn't prove.
+ * D13's numbers, run against the same server the e2e suite uses (scripts/serve.ts): routing,
+ * headers, compression and the 404 all follow vercel.json, which a plain static file server
+ * wouldn't prove.
  *
  * `.cjs` because the project is `"type": "module"` and the LHCI config loader expects CommonJS.
  */
 module.exports = {
   ci: {
     collect: {
-      startServerCommand: "pnpm exec wrangler dev --port 4173 --ip 127.0.0.1",
+      startServerCommand: "pnpm preview --port 4173",
       startServerReadyPattern: "Ready on",
       startServerReadyTimeout: 30_000,
       url: ["http://127.0.0.1:4173/", "http://127.0.0.1:4173/f/119775"],

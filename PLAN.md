@@ -1,5 +1,15 @@
 # SIP Date Planner — design and implementation plan
 
+> ## Amendment, 2026-12-29 — Vercel is the only host
+>
+> At the user's request the site runs on Vercel alone, at https://tithi.maxrecursion.dev. This
+> supersedes D20, D19, D12's hosting items and §10's hosting half. `wrangler.jsonc`,
+> `public/_headers` and the `wrangler` dependency are gone; `vercel.json` holds the headers and the
+> routing. The e2e suite and Lighthouse run against `scripts/serve.ts`, which reads that file, so
+> an unknown path is now tested as the 404 Vercel really sends, where Workers sent the home page
+> with a 200. Wherever a section below says Workers, Pages, `_headers` or `wrangler`, read it as
+> history. Turning the Cloudflare project itself off is in `docs/setup.md`.
+
 > ## Amendment, 2026-12-29 — the interface was cut back
 >
 > The user asked for an audit of every screen and for everything that didn't earn its place to go.
@@ -558,6 +568,8 @@ production gets confirmed at Phase 1 (D19).
   - Hydration details are in §6.2.
 
 #### D20 — Hosting pivot to Workers static assets (supersedes D12's product choice)
+
+> **Superseded 2026-12-29:** the site runs on Vercel only. See the amendment at the head.
 
 Decided 2026-09-16. The dashboard's Git import creates Workers projects, the Pages flow
 proved hard to reach, and Cloudflare directs its investment at Workers. The site is live at
@@ -1468,6 +1480,8 @@ The Lighthouse CI gate is D13.
 ---
 
 ## 10. Hosting and CI
+
+> **Superseded 2026-12-29:** hosting is Vercel only, configured in `vercel.json`. See the head.
 
 **Cloudflare Workers static assets (D20).** Build `pnpm build` = `fonts:fetch && vite build`,
 plus the prerender step from Phase 4. Output goes to `dist/`, and `wrangler.jsonc` publishes

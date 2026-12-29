@@ -2,8 +2,8 @@
  * Fetching the precomputed data (spec §3, PLAN.md D20).
  *
  * Fund files live under a path carrying the data version, so a URL is asked for once per
- * build and can be cached hard. Workers answers an unknown data path with the app shell and
- * a 200, so anything that isn't JSON means "not covered" rather than an error.
+ * build and can be cached hard. An unknown code is a 404 on Vercel, but the dev server answers it
+ * with the app shell and a 200, so anything that isn't JSON means "not covered" too.
  */
 import type { FundArtifact, IndexRow, Meta, Trending } from "../../shared/artifacts";
 

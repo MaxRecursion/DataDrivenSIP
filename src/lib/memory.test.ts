@@ -61,14 +61,14 @@ describe("sip day", () => {
   });
 });
 
-describe("named day shift", () => {
+describe("a best date that moved between visits", () => {
   it("is silent on the first visit and when the pick has not moved", () => {
     const store = memory();
     expect(takeNamedDayShift(119775, 26, store)).toBeNull();
     expect(takeNamedDayShift(119775, 26, store)).toBeNull();
   });
 
-  it("returns the previous named day when this visit disagrees", () => {
+  it("returns the previous date when this visit disagrees", () => {
     const store = memory();
     takeNamedDayShift(119775, 24, store);
     expect(takeNamedDayShift(119775, 26, store)).toBe(24);

@@ -8,7 +8,7 @@ strongest and weakest date of the month is usually around a tenth of a percentag
 of XIRR — a few thousand rupees on a lakh-plus corpus built over a decade. The planner
 answers with one concrete date anyway, because "pick a date and automate it" is more
 useful than "it doesn't matter", and then it says plainly how little the choice was
-worth. A verdict of `noise` is a correct answer here, not a failure to find one.
+worth. "Date barely matters" is a correct answer here, not a failure to find one.
 
 ## How it works
 
@@ -32,15 +32,16 @@ Every fund also has its own page, listed in a [directory](/funds) linked from ev
 in a sitemap the build writes, so the 1001 pages are reachable without running the search box.
 
 The one thing you can change is how it looks. Light, dark or whatever your system asks for, in
-one of four palettes, chosen in the header and kept in local storage — never in the URL, and
+one of five palettes, chosen in the footer and kept in local storage — never in the URL, and
 never an input to the answer. Every palette is static CSS selected by two attributes on `<html>`,
 which an inline script sets before the first paint, so a dark page never starts out white.
 
 ## What it will not do
 
-There is no ranking of funds, anywhere. Not in the UI, the copy, the index order, the URLs
-or the metadata. The question is which date, for one fund you have already chosen; any
-feature that would help you pick between funds is out of scope by design.
+It doesn't help you pick between funds. The question is which date, for one fund you have
+already chosen, and nothing on a fund's page compares it with another. The one ranked list is
+in the empty search box: the five funds whose NAV rose most over the past month, labelled as
+exactly that.
 
 It is an educational tool, not investment advice, and it is not registered with SEBI or
 affiliated with AMFI, mfapi.in or any fund house. Past performance does not indicate

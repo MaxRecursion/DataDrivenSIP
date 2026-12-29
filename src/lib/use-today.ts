@@ -1,20 +1,18 @@
 /**
- * The calendar's two clock reads: the current month and today's date, clamped to the 28th.
- * Null until after mount so prerendered HTML is not the build machine's day (PLAN.md).
+ * The calendar's clock reads: the current month, today's day of the month, and that day clamped
+ * to the 28th. Null until after mount, so prerendered HTML never carries the build machine's day
+ * (PLAN.md).
  */
 import { useEffect, useState } from "react";
-import { baselineDate, calendarDayInIndia, monthOf, monthsAhead, type MonthKey } from "./calendar";
+import { baselineDate, calendarDayInIndia, monthOf, type MonthKey } from "./calendar";
 
-export function useToday(): { months: MonthKey[]; baseline: number | null; ready: boolean; day: number | null } {
-  const [today, setToday] = useState<{ month: MonthKey; baseline: number; day: number } | null>(null);
+export type Today = { month: MonthKey; day: number; baseline: number };
+
+export function useToday(): Today | null {
+  const [today, setToday] = useState<Today | null>(null);
   useEffect(() => {
     const now = new Date();
-    setToday({ month: monthOf(now), baseline: baselineDate(now), day: calendarDayInIndia(now) });
+    setToday({ month: monthOf(now), day: calendarDayInIndia(now), baseline: baselineDate(now) });
   }, []);
-  return {
-    months: today ? monthsAhead(today.month) : [],
-    baseline: today?.baseline ?? null,
-    day: today?.day ?? null,
-    ready: today !== null,
-  };
+  return today;
 }

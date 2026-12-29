@@ -22,9 +22,6 @@
 /** SIP dates run 1–28 (CLAUDE.md). Everything past this is drawn but inert. */
 export const MAX_SIP_DATE = 28;
 
-/** How far ahead the reader may look. The current month plus three. */
-export const MONTHS_AHEAD = 3;
-
 /** Sunday, as Indian calendars are usually printed. */
 export const WEEK_STARTS_ON = 0;
 
@@ -64,21 +61,6 @@ export function daysInMonth({ year, month }: MonthKey): number {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
-/** The month `offset` months after this one, rolling the year over as needed. */
-export function addMonths({ year, month }: MonthKey, offset: number): MonthKey {
-  const total = year * 12 + month + offset;
-  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
-}
-
-/** The months a reader may look at: this one and the next `MONTHS_AHEAD`. */
-export function monthsAhead(from: MonthKey, count: number = MONTHS_AHEAD): MonthKey[] {
-  return Array.from({ length: count + 1 }, (_, offset) => addMonths(from, offset));
-}
-
-export function sameMonth(a: MonthKey, b: MonthKey): boolean {
-  return a.year === b.year && a.month === b.month;
-}
-
 /** Which weekday the 1st falls on, counted from WEEK_STARTS_ON. */
 function leadingBlanks({ year, month }: MonthKey): number {
   const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay();
@@ -106,13 +88,7 @@ export function buildMonth(key: MonthKey): CalendarMonth {
   return { ...key, label: monthLabel(key), weeks };
 }
 
-/** The month a given instant falls in, in India — the timezone the NAV day is defined in. */
-/**
- * Today's day of the month in Asia/Kolkata, clamped to a SIP date.
- *
- * The 29th, 30th and 31st clamp to the 28th, because those are not SIP dates and the baseline
- * has to be one — a reader looking at the calendar on the 31st is compared against the 28th.
- */
+/** Today's day of the month in India, the timezone the NAV day is defined in. */
 export function calendarDayInIndia(now: Date): number {
   const day = Number(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", day: "numeric" }).format(now),
@@ -120,11 +96,16 @@ export function calendarDayInIndia(now: Date): number {
   return Number.isFinite(day) ? day : 1;
 }
 
+/**
+ * Today, clamped to a SIP date. The 29th, 30th and 31st become the 28th, because the baseline
+ * has to be a date a SIP can run on.
+ */
 export function baselineDate(now: Date): number {
   const day = calendarDayInIndia(now);
   return Math.min(MAX_SIP_DATE, Math.max(1, day));
 }
 
+/** The month a given instant falls in, in India. */
 export function monthOf(now: Date): MonthKey {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",

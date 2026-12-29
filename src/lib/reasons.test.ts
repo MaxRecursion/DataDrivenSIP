@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DateResult, FundArtifact } from "../../shared/artifacts";
 import { pickAnswer } from "./answer";
-import { answerCopy, SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD } from "./copy";
+import { answerCopy, SETTLED_INSTALMENTS, SPREAD_THRESHOLD_PP } from "./copy";
 import { reasonTiles } from "./reasons";
 
 const dateAt = (d: number, over: Partial<DateResult> = {}): DateResult => ({
@@ -47,101 +47,72 @@ const tilesFor = (over: Partial<FundArtifact> = {}) => {
 };
 
 describe("reasonTiles", () => {
-  it("names three reasons, numbered in reading order", () => {
+  it("names three figures, in reading order", () => {
     const { tiles } = tilesFor();
-    expect(tiles.map((t) => t.n)).toEqual([1, 2, 3]);
     expect(tiles.map((t) => t.title)).toEqual([
-      "Highest return of all 28 dates",
-      "How far apart the 28 dates are",
-      "What the spread is worth",
+      "Highest XIRR of the 28 dates",
+      "Gap between best and worst date",
+      "Biggest gap in rupees",
     ]);
   });
 
-  it("prints the named date's own XIRR, and its distance from the median", () => {
-    const { tiles, answer } = tilesFor();
+  it("prints the best date's own XIRR and its lead over the median, and says what the terms mean", () => {
+    const { tiles } = tilesFor();
     expect(tiles[0]!.figure).toBe("20.270%");
     // The 28 run 20.000..20.270, so the median is the mean of the 14th and 15th: 20.135.
-    expect(answer.medianXirr).toBeCloseTo(20.135, 10);
-    expect(tiles[0]!.sub).toBe("Full-history XIRR, 0.14 pp above the middle of the month (20.135%).");
+    expect(tiles[0]!.sub).toBe(
+      "XIRR is the yearly return. A typical date was 0.14 percentage points (pp) lower.",
+    );
   });
 
-  it("carries the spread with the extremes that produced it", () => {
-    const { tiles, f } = tilesFor();
+  it("doesn't print a lead of zero when a typical date did as well", () => {
+    const dates = Array.from({ length: 28 }, (_, i) => dateAt(i + 1, { xirr: i === 0 ? 19 : 20 }));
+    expect(tilesFor({ dates }).tiles[0]!.sub).toBe("XIRR is the yearly return. A typical date had the same.");
+  });
+
+  it("carries the gap with the date at the far end of it", () => {
+    const { tiles } = tilesFor();
     expect(tiles[1]!.figure).toBe("0.27 pp");
-    expect(tiles[1]!.sub).toContain("From the 1st (20.000%) up to the 28th.");
-    expect(f.spreadPp).toBe(0.27);
+    expect(tiles[1]!.sub).toContain("The 1st was lowest.");
   });
 
-  it("counts the rupee tile up, and leaves the other two still", () => {
+  it("counts the rupee figure up, and leaves the other two still", () => {
     const { tiles } = tilesFor();
     expect(tiles[0]!.ticker).toBeUndefined();
     expect(tiles[1]!.ticker).toBeUndefined();
     expect(tiles[2]!.ticker).toEqual({ value: 27_000 });
-    expect(tiles[2]!.figure).toContain("₹");
+    expect(tiles[2]!.figure).toBe("₹27,000");
   });
 
-  it("builds the rupee sub-line from the same parts as the sentence", () => {
-    const f = fund();
-    const answer = pickAnswer(f);
-    const copy = answerCopy(f, answer);
-    const [, , worth] = reasonTiles(f, answer, copy);
-    expect(worth!.sub).toContain(copy.rupeeParts.pair);
-    expect(worth!.sub).toContain(copy.rupeeParts.grewTo);
-    expect(worth!.sub).toContain(copy.rupeeParts.years);
-    /*
-     * The tile and the sentence must name the same two dates. They word the pair slightly
-     * differently — the sentence elides the second article, "(the 28th and 1st)" — so this
-     * compares the ordinals rather than the phrasing, which is the part that would be a lie
-     * if the two drifted.
-     */
-    const ordinals = (text: string) => text.match(/\d+(?:st|nd|rd|th)/g);
-    expect(copy.rupeeParts.pair).toBe("the 28th and the 1st");
-    expect(ordinals(copy.rupeeParts.pair)).toEqual(["28th", "1st"]);
-    expect(ordinals(copy.rupeeBefore)).toEqual(["28th", "1st"]);
+  it("states the pair, the instalment, the span and the base behind the rupee gap", () => {
+    expect(tilesFor().tiles[2]!.sub).toBe(
+      "Between the 28th and the 1st, on ₹10,000 a month for 13.7 years. That is 2.6% of the ₹10.3 lakh it grew to.",
+    );
   });
 });
 
-/**
- * The second tile explains the verdict rather than restating it, so each branch has to match
- * the test the verdict actually applied. These assert the branch, and that the two frozen
- * thresholds are quoted rather than hardcoded a second time.
- */
-describe("the spread's verdict, in words", () => {
+describe("what the gap is said to mean", () => {
   const sub = (over: Partial<FundArtifact>) => tilesFor(over).tiles[1]!.sub;
 
-  it("says both tests passed when the spread is wide and the order held", () => {
-    const text = sub({ spreadPp: 0.4, stability: 0.8, verdict: "meaningful" });
-    expect(text).toContain("Wider than the 0.25 pp a date effect needs, and the order of dates held");
-    expect(text).toContain("(0.80, above 0.6)");
-  });
-
-  it("says which one failed when the spread is wide but the order did not hold", () => {
-    const text = sub({ spreadPp: 0.4, stability: 0.2, verdict: "marginal" });
-    expect(text).toContain("but the order of dates didn't hold (0.20, needs 0.6)");
-  });
-
-  it("says which one passed when the order held but the spread is narrow", () => {
-    const text = sub({ spreadPp: 0.1, stability: 0.8, verdict: "marginal" });
-    expect(text).toContain("Narrower than the 0.25 pp a date effect needs, though the order of dates held (0.80)");
-  });
-
-  it("names both shortfalls when neither test passed", () => {
-    const text = sub({ spreadPp: 0.1, stability: 0.2, verdict: "noise" });
-    expect(text).toContain("A date effect needs more than 0.25 pp and an order of dates that holds");
-    expect(text).toContain("scored 0.20, short of 0.6");
-  });
-
-  it("says the order could not be checked at all when stability is null", () => {
-    expect(sub({ spreadPp: 0.4, stability: null })).toContain(
-      "Wider than the 0.25 pp a date effect needs, but there is too little variation",
+  it("measures it against the frozen threshold, whichever side it falls", () => {
+    expect(sub({ spreadPp: 0.4, stability: 0.8, verdict: "meaningful" })).toContain(
+      `Above the ${SPREAD_THRESHOLD_PP} pp that suggests the date matters.`,
     );
-    expect(sub({ spreadPp: 0.1, stability: null })).toContain(
-      "A date effect needs more than 0.25 pp, and there is too little variation",
-    );
+    expect(sub({ spreadPp: 0.1 })).toContain(`Below the ${SPREAD_THRESHOLD_PP} pp that suggests the date matters.`);
+    // The engine's test is strict, so a gap of exactly the threshold hasn't passed it.
+    expect(sub({ spreadPp: SPREAD_THRESHOLD_PP })).toContain("Below");
   });
 
-  it("quotes the frozen thresholds rather than a second copy of them", () => {
-    expect(sub({ spreadPp: 0.4, stability: 0.8 })).toContain(`${SPREAD_THRESHOLD_PP} pp`);
-    expect(sub({ spreadPp: 0.4, stability: 0.8 })).toContain(String(STABILITY_THRESHOLD));
+  it("says a short history can produce this gap on its own, instead of calling it evidence (D21)", () => {
+    const short = sub({ spreadPp: 0.4, verdict: "marginal", instalments: SETTLED_INSTALMENTS - 1 });
+    expect(short).toContain("under eight years of history, a gap this size can still be chance");
+    expect(short).not.toContain("Above");
+    expect(sub({ spreadPp: 0.4, verdict: "marginal", instalments: SETTLED_INSTALMENTS })).toContain("Above");
+  });
+
+  it("says so more plainly when there is too little history to read at all", () => {
+    expect(sub({ spreadPp: 0.8, verdict: "marginal", instalments: 40, windows: 5 })).toBe(
+      "The 1st was lowest. With a history this short, a gap this size can be chance.",
+    );
   });
 });

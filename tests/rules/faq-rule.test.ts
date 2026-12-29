@@ -1,6 +1,6 @@
 /**
- * The home page states the verdict rule in words, twice — in the FAQ and in its body copy — and
- * the FAQ goes out to Google as FAQPage markup. The first version said "noise when either test
+ * The home page states the verdict rule in words, in its FAQ, which goes out to Google as FAQPage
+ * markup. The first version said "noise when either test
  * fails". `verdictOf` says noise only when both do, and 108 of the 375 marginal funds sat inside
  * the gap between the two readings.
  *
@@ -10,17 +10,16 @@
  * because it imports the pipeline, which the app project deliberately doesn't.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   SPREAD_THRESHOLD_PP as ENGINE_SPREAD,
   STABILITY_THRESHOLD as ENGINE_STABILITY,
   verdictOf,
 } from "../../pipeline/analysis/verdict";
-import { SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD } from "../../src/lib/copy";
+import { MIN_WINDOWS as ENGINE_MIN_WINDOWS } from "../../pipeline/analysis/verdict";
+import { MIN_WINDOWS, SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD, verdictLabel } from "../../src/lib/copy";
 import { HOME_FAQ } from "../../src/lib/faq";
 
-const rule = HOME_FAQ.find((entry) => entry.question === "What does a verdict of noise mean?")?.answer ?? "";
+const rule = HOME_FAQ.find((entry) => entry.question === "What do the labels mean?")?.answer ?? "";
 
 describe("the verdict rule the home page states", () => {
   it("is stated at all", () => {
@@ -41,28 +40,38 @@ describe("the verdict rule the home page states", () => {
   const unstable = ENGINE_STABILITY - 0.01;
   const stable = ENGINE_STABILITY + 0.01;
 
-  it("says a fund passing neither test is noise — and the engine agrees", () => {
-    expect(rule).toContain("passes neither is noise");
+  // The label the page really shows for each verdict, so the FAQ can't describe a chip that isn't there.
+  const label = (spreadPp: number, stability: number | null) =>
+    verdictLabel(
+      { verdict: verdictOf(spreadPp, stability), windows: MIN_WINDOWS, spreadPp, stability },
+      { edgePp: 0.1 },
+    );
+
+  it("says a fund passing neither test barely matters — and the engine agrees", () => {
+    expect(rule).toContain(`passes neither is labelled "${label(narrow, unstable)}"`);
     expect(verdictOf(narrow, unstable)).toBe("noise");
     expect(verdictOf(narrow, null)).toBe("noise");
   });
 
-  it("says a fund passing one test is marginal, whichever one — and the engine agrees", () => {
+  it("says a fund passing one test is a thin edge, whichever one — and the engine agrees", () => {
     // The sentence the first version got wrong: a narrow spread alone does not make noise.
-    expect(rule).toContain("passes one is marginal");
+    expect(rule).toContain(`passes one is "${label(wide, unstable)}"`);
+    expect(label(narrow, stable)).toBe(label(wide, unstable));
     expect(verdictOf(wide, unstable)).toBe("marginal");
     expect(verdictOf(narrow, stable)).toBe("marginal");
   });
 
-  it("says only a fund passing both is meaningful — and the engine agrees", () => {
-    expect(rule).toContain("passes both is meaningful");
+  it("says only a fund passing both made a difference — and the engine agrees", () => {
+    expect(rule).toContain(`passes both is "${label(wide, stable)}"`);
     expect(verdictOf(wide, stable)).toBe("meaningful");
   });
 
-  it("is never restated with an 'or' on the home page either", () => {
-    // The body copy restates the rule outside the FAQ. It has to join the two tests with "and".
-    const home = readFileSync(join(import.meta.dirname, "../../src/routes/home.tsx"), "utf8").replace(/\s+/g, " ");
-    expect(home).toMatch(/no wider than \{SPREAD_THRESHOLD_PP\} percentage points and the ordering/);
-    expect(home).not.toMatch(/percentage points, or where the ordering/);
+  it("names the label a short history gets, at the engine's own minimum", () => {
+    expect(MIN_WINDOWS).toBe(ENGINE_MIN_WINDOWS);
+    const early = verdictLabel(
+      { verdict: "meaningful", windows: MIN_WINDOWS - 1, spreadPp: wide, stability: stable },
+      { edgePp: 0.1 },
+    );
+    expect(rule).toContain(`the label is "${early}"`);
   });
 });

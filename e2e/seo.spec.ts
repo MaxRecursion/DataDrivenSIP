@@ -93,7 +93,7 @@ test("the directory is a real page with real links, before any JavaScript runs",
     expect(item.url.endsWith(`/f/${shown[index]?.code}`), `position ${index + 1}`).toBe(true);
     expect(shown[index]?.text, `position ${index + 1}`).toBe(item.name);
   }
-  expect(html).toContain("Every mutual fund covered");
+  expect(html).toMatch(/<h1[^>]*>All funds<\/h1>/);
   expect(html).toContain('rel="canonical"');
   expect(html).toContain('"@type":"BreadcrumbList"');
 });
@@ -122,7 +122,7 @@ test("a fund page's title and description carry that fund's own answer", async (
 
   expect(title).toContain("Kotak Mid Cap");
   expect(title).toMatch(/SIP on the \d+(st|nd|rd|th)/);
-  expect(description).toMatch(/strongest SIP date/);
+  expect(description).toMatch(/best SIP date/);
   // The same answer the page itself prints, not a second opinion in the head.
   const named = /SIP on the (\d+)/.exec(title)?.[1];
   expect(description).toContain(`The ${named}`);
@@ -134,17 +134,20 @@ test("the directory and the fund pages link to each other, so neither is an orph
   // Every page's footer reaches the directory; the directory reaches every fund.
   await page.getByRole("contentinfo").getByRole("link", { name: "All funds" }).click();
   await expect(page).toHaveURL(/\/funds$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Every mutual fund covered" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "All funds" })).toBeVisible();
 
-  const fund = page.getByRole("link", { name: "Kotak Mid Cap Fund - Direct Plan - Growth" }).first();
-  await expect(fund).toBeVisible();
+  // Its category is a row that opens in place.
+  const fund = page.locator('a[href="/f/119775"]');
+  await page.locator("details", { has: fund }).locator("summary").click();
+  await expect(fund).toHaveText("Kotak Mid Cap Fund");
   await fund.click();
   await expect(page.locator("#answer-heading")).toHaveText(/^The \d+(st|nd|rd|th)$/);
 });
 
-test("the home page answers the questions it marks up, in visible text", async ({ page }) => {
-  // Structured data describing content a reader can't see is against Google's guidelines, and is
-  // how a site loses rich results rather than earning them.
+test("the home page answers the questions it marks up, in text a reader can open", async ({ page }) => {
+  // Structured data describing content a reader can't reach is against Google's guidelines, and is
+  // how a site loses rich results rather than earning them. An answer behind a row that opens is
+  // allowed, so each row is opened and read here.
   await page.goto("/");
 
   const marked = await page.evaluate(() => {
@@ -160,6 +163,7 @@ test("the home page answers the questions it marks up, in visible text", async (
   });
 
   expect(marked.length).toBeGreaterThanOrEqual(5);
+  for (const row of await page.locator("main details > summary").all()) await row.click();
   const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
   for (const entry of marked) {
     expect(text, `question not on the page: ${entry.name}`).toContain(entry.name);
@@ -233,6 +237,7 @@ test("the 404 page says so in its own HTML, before any script runs", async ({ re
   expect(html).not.toContain("og:url");
   expect(html).toContain("<title>Page not found — Tithi</title>");
   expect(html).toContain('data-prerendered="/404"');
-  // The app shell, not a bare error: the reader still gets the search box and the reason.
-  expect(html).toContain("This fund isn’t covered");
+  // The app shell, not a bare error: the reader still gets the search box and a way on.
+  expect(html).toMatch(/<h1[^>]*>Page not found<\/h1>/);
+  expect(html).toContain("Browse all funds");
 });

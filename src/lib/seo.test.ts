@@ -106,12 +106,12 @@ describe("fund titles and descriptions", () => {
     expect(short.length).toBeLessThanOrEqual(60);
   });
 
-  it("states the verdict plainly, noise included", () => {
+  it("states the label plainly, including when the date barely matters", () => {
     for (const code of CODES) {
       const fund = fundAt(code);
       const description = fundDescription(fund, pickAnswer(fund));
-      if (fund.verdict === "noise") expect(description).toContain("noise");
-      expect(description).toContain(`${fund.instalments} instalments`);
+      if (fund.verdict === "noise") expect(description).toMatch(/Date barely matters|Too early to tell/);
+      expect(description).toContain(`${fund.instalments} months`);
     }
   });
 

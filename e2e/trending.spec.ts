@@ -17,7 +17,7 @@ const TRENDING = {
   ],
 };
 
-const HEADING = "Trending: biggest NAV gains over the past month";
+const HEADING = "Biggest NAV gains over the past month";
 
 async function serveTrending(page: import("@playwright/test").Page, body: unknown = TRENDING) {
   await page.route("**/data/trending.json", (route) =>
@@ -25,7 +25,6 @@ async function serveTrending(page: import("@playwright/test").Page, body: unknow
   );
 }
 
-/** The visible heading. cmdk also carries the same words as the listbox's hidden label. */
 const heading = (page: import("@playwright/test").Page) => page.locator("[data-list-heading]");
 
 const field = (page: import("@playwright/test").Page) =>
@@ -54,9 +53,9 @@ test("clicking the empty field lists trending funds, ranked, with each one's mon
   const options = page.getByRole("option");
   await expect(options).toHaveCount(3);
   await expect(options.nth(0)).toContainText("Kotak Mid Cap Fund");
-  await expect(options.nth(0)).toContainText("+4.3% in a month");
+  await expect(options.nth(0)).toContainText("+4.3%");
   // A fall is shown as a fall, with a real minus.
-  await expect(options.nth(2)).toContainText("−0.8% in a month");
+  await expect(options.nth(2)).toContainText("−0.8%");
 });
 
 test("choosing a trending fund opens its page", async ({ page }) => {
@@ -96,4 +95,32 @@ test("a missing trending file leaves the field quiet rather than broken", async 
   await page.waitForTimeout(300);
   await expect(page.getByRole("option")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("a fund opened before is offered first, and not twice", async ({ page }) => {
+  await serveTrending(page);
+  await page.goto("/f/142110");
+  await expect(page.locator("#answer-heading")).toHaveText(/^The \d+(st|nd|rd|th)$/);
+
+  await field(page).click();
+  await expect(heading(page)).toHaveText(["Recently opened", HEADING]);
+  const options = page.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveCount(3);
+  await expect(options.nth(0)).toContainText("Mahindra Manulife Mid Cap Fund");
+});
+
+test("a search with no match, and one that couldn't load, each say so", async ({ page }) => {
+  await page.goto("/");
+  await field(page).fill("zzzz");
+  await expect(page.getByRole("status")).toContainText("No fund matches “zzzz”");
+
+  await page.route("**/data/index.json", (route) => route.abort());
+  await page.reload();
+  await field(page).fill("kotak");
+  await expect(page.getByRole("status")).toContainText("The fund list didn’t load");
+
+  // Nothing was cached from the failure, so the next keystroke tries again.
+  await page.unroute("**/data/index.json");
+  await field(page).fill("kotak mid");
+  await expect(page.getByRole("option").first()).toContainText("Kotak Mid Cap");
 });

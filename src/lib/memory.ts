@@ -30,14 +30,7 @@ export const NAMED_DAYS_KEY = "sip-date-planner.named-days.v1";
 export const MAX_RECENTS = 5;
 export const MAX_NAMED_DAYS = 50;
 
-export type RecentFund = {
-  code: number;
-  name: string;
-  house: string;
-  category: string;
-  verdict?: "noise" | "marginal" | "meaningful";
-  spreadPp?: number;
-};
+export type RecentFund = { code: number; name: string; house: string; category: string };
 
 export function readRecents(store: MemoryStore = browserStore()): RecentFund[] {
   const raw = store.getItem(RECENTS_KEY);
@@ -101,7 +94,7 @@ function readNamedDays(store: MemoryStore): NamedDayEntry[] {
 }
 
 /**
- * Writes this visit's named day. Returns the previous named day for this fund when it differs,
+ * Writes this visit's best date. Returns the previous one for this fund when it differs,
  * otherwise null — first visit and an unchanged pick stay quiet.
  */
 export function takeNamedDayShift(

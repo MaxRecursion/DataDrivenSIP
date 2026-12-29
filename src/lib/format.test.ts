@@ -5,7 +5,7 @@ import {
   formatPercentOfValue,
   formatPp,
   formatRupees,
-  formatRupeesAxis,
+  formatScore,
   formatSignedPercent,
   formatXirr,
   formatYears,
@@ -231,13 +231,11 @@ describe("formatYears", () => {
   });
 });
 
-describe("formatRupeesAxis", () => {
-  it("shortens thousands to k and lakhs to L, so five ticks fit on a phone", () => {
-    expect(formatRupeesAxis(40_000)).toBe("₹40k");
-    expect(formatRupeesAxis(125_000)).toBe("₹1.3L");
-    expect(formatRupeesAxis(100_000)).toBe("₹1L");
-    expect(formatRupeesAxis(0)).toBe("₹0");
-    expect(formatRupeesAxis(-9_990)).toBe("−₹10k");
+describe("formatScore", () => {
+  it("prints a correlation with two decimals, a real minus, and no signed zero", () => {
+    expect(formatScore(0.6249)).toBe("0.62");
+    expect(formatScore(-0.547)).toBe(`${MINUS}0.55`);
+    expect(formatScore(-0.001)).toBe("0.00");
   });
 });
 

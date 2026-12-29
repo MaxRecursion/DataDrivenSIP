@@ -165,17 +165,11 @@ export function formatYears(navFrom: string, navTo: string): string {
   return `${(span / MS_PER_DAY / DAYS_PER_YEAR).toFixed(1)} years`;
 }
 
-/**
- * A chart axis label, short enough that five fit on a phone: "₹40k", "₹1.2L", "₹0". Axis ticks
- * only — a figure a reader is meant to read exactly goes through formatRupees.
- */
-export function formatRupeesAxis(rupees: number): string {
-  assertFinite(rupees);
-  const magnitude = Math.abs(rupees);
-  const sign = rupees < 0 ? "−" : "";
-  if (magnitude >= 100_000) return `${sign}₹${Number((magnitude / 100_000).toFixed(1))}L`;
-  if (magnitude >= 1_000) return `${sign}₹${Math.round(magnitude / 1_000)}k`;
-  return `${sign}₹${Math.round(magnitude)}`;
+/** Stability, on its −1 to 1 scale: "0.62", "−0.55". */
+export function formatScore(score: number): string {
+  assertFinite(score);
+  const fixed = score.toFixed(2);
+  return withRealMinus(fixed === "-0.00" ? "0.00" : fixed);
 }
 
 /**

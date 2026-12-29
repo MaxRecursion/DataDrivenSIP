@@ -1,10 +1,10 @@
 /**
- * "What actually matters", in one picture: what picking the named day was worth against a
- * typical day of the month, beside what missing a single instalment has cost. Two bars on one
+ * "What a missed instalment costs", in one picture: what picking the best date was worth against
+ * a typical date, beside what missing a single instalment has cost. Two bars on one
  * rupee scale, so the reader sees the size difference rather than being told about it.
  *
  * Both figures come from `mattersFigures`, the same calculation the sentences below print, so
- * the bar and the words cannot disagree. A named day that ended with less than a typical day
+ * the bar and the words cannot disagree. A best date that ended with less than a typical date
  * draws as a cost, never as a gain. Plain markup in rem, so it scales with the large-screen
  * root size and its labels can't collide.
  */
@@ -19,18 +19,18 @@ export default function MattersBars({ fund, answer }: Props) {
   const { edgeRupees, perInstalment } = mattersFigures(fund, answer);
   const day = ordinal(answer.date);
   const rows = [
-    { label: `The ${day} vs a typical day`, value: edgeRupees },
+    { label: `The ${day} instead of a typical date`, value: edgeRupees },
     { label: "One missed instalment", value: -perInstalment },
   ];
   const most = Math.max(...rows.map((row) => Math.abs(row.value)), 1);
 
   return (
-    <div data-chart="matters" className="mb-4 space-y-3 2xl:mb-3">
+    <div data-chart="matters" className="space-y-4">
       {rows.map((row) => (
         <div key={row.label}>
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-ink">{row.label}</span>
-            <span className="shrink-0 font-display text-lg text-ink">
+            <span className="text-sm">{row.label}</span>
+            <span className="tabular shrink-0 font-display text-xl leading-none">
               {`${row.value < 0 ? "−" : "+"}${formatRupees(Math.abs(row.value))}`}
             </span>
           </div>
@@ -43,11 +43,10 @@ export default function MattersBars({ fund, answer }: Props) {
           </div>
         </div>
       ))}
-      <p className="text-xs text-mute-text">Both bars are on the same rupee scale.</p>
       <p className="sr-only">
         {edgeRupees >= 0
-          ? `Picking the ${day} over a typical day gained ${formatRupees(edgeRupees)}.`
-          : `Picking the ${day} over a typical day ended ${formatRupees(-edgeRupees)} lower.`}{" "}
+          ? `Picking the ${day} over a typical date gained ${formatRupees(edgeRupees)}.`
+          : `Picking the ${day} over a typical date ended ${formatRupees(-edgeRupees)} lower.`}{" "}
         Missing one instalment cost {formatRupees(perInstalment)}.
       </p>
     </div>

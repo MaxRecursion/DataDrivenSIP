@@ -12,21 +12,14 @@
  */
 import type { FundArtifact } from "../../shared/artifacts";
 import type { Answer } from "./answer";
-import {
-  formatLakh,
-  formatNavDate,
-  formatPercentOfValue,
-  formatPp,
-  formatRupees,
-  ordinal,
-} from "./format";
+import { formatLakh, formatPp, formatRupees, formatScore, ordinal } from "./format";
 
 export type DisclosureCopy = {
   /** Under the chart. The chart's y-axis is zoomed, so this states what it is zoomed into. */
   chartCaption: string;
   /** "How confident is this?", in order. Only the lines that apply to this fund. */
   confidence: string[];
-  /** "What actually matters", in order. */
+  /** "What a missed instalment costs", in order. */
   matters: string[];
 };
 
@@ -35,9 +28,6 @@ const NOTIONAL_MONTHLY = 10_000;
 
 /** Mirrors STABILITY_THRESHOLD in pipeline/analysis/verdict.ts. */
 const STABILITY_THRESHOLD = 0.6;
-
-/** A quarter of 28 dates: what a date would land in the top quartile by chance alone. */
-const BY_CHANCE = 0.25;
 
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -49,63 +39,38 @@ const median = (values: number[]): number => {
 /**
  * Stability in plain words. It is the correlation between how the dates ranked in the first half
  * of the history and in the second, so it answers "did the same dates keep doing well?" — and a
- * negative one, which the threshold language alone would hide, means the order reversed.
+ * negative one, which the threshold alone would hide, means the order reversed.
  */
 function stabilityLine(fund: FundArtifact): string {
   if (fund.stability === null) {
-    return "There isn't enough variation in this fund's history to tell whether its dates kept their order, so the pattern behind the date can't be checked at all.";
+    return "There isn't enough variation in this fund's history to check whether the same dates kept doing well.";
   }
 
   const scale =
-    "Splitting the history in half and ranking the dates in each half gives a score from −1 to 1: above 0.60 the same dates kept doing well, near 0 there was no pattern, and below 0 the order reversed between the halves.";
+    "We ranked the dates in each half of the history. A score of 1 means the order repeated, 0 means no pattern, and below 0 means it reversed.";
+  const score = formatScore(fund.stability);
 
-  if (fund.stability > STABILITY_THRESHOLD) {
-    return `${scale} This fund scores ${fund.stability.toFixed(2)}, so the ordering did repeat.`;
-  }
-  if (fund.stability < 0) {
-    return `${scale} This fund scores ${fund.stability.toFixed(2)}: the dates that did well in the first half tended to do badly in the second, which is what noise looks like.`;
-  }
-  return `${scale} This fund scores ${fund.stability.toFixed(2)}, so the ordering did not really repeat.`;
+  if (fund.stability > STABILITY_THRESHOLD) return `${scale} At ${score}, the order repeated.`;
+  if (fund.stability < 0) return `${scale} At ${score}, it reversed, which is what chance looks like.`;
+  return `${scale} At ${score}, it didn't really repeat.`;
 }
 
 /**
- * D21's comparison, shown rather than asserted: this fund's spread beside the typical spread
- * for a fund with as much history. Without the second number the first one means nothing — a
- * spread of 0.77 pp is ordinary at 40 months and remarkable at 200.
+ * D21's comparison, shown rather than asserted: this fund's gap beside the typical gap for a fund
+ * with as much history. Without the second number the first one means nothing — 0.77 pp is
+ * ordinary at 40 months and remarkable at 200.
  */
 function cohortLine(fund: FundArtifact): string {
-  const own = `Its 28 dates differ by ${formatPp(fund.spreadPp)} from end to end.`;
   if (fund.cohortSpreadPp === null) {
-    return `${own} There are too few published funds with this much history to say what is typical for one, so there is nothing to compare it against.`;
+    return "Too few funds have this much history to say what gap between dates is typical.";
   }
 
-  const typical = `about ${formatPp(fund.cohortSpreadPp)} for a fund with a similar length of history`;
+  const typical = `Funds with this much history typically have a gap of about ${formatPp(fund.cohortSpreadPp)} between dates.`;
   if (fund.spreadPp > fund.cohortSpreadPp * 1.5) {
-    return `${own} That is wider than ${typical}, so length alone doesn't account for all of it.`;
+    return `${typical} This one's is wider, so length alone doesn't explain it.`;
   }
-  if (fund.spreadPp < fund.cohortSpreadPp * 0.67) {
-    return `${own} That is narrower than ${typical}.`;
-  }
-  return `${own} That is close to ${typical}, so most of it is what a history this length produces on its own.`;
-}
-
-/**
- * The answer's top-quartile share against what chance alone would give it.
- *
- * The date is chosen on its full-history XIRR, which is one number over one stretch of time.
- * This is the check on that number: a date that also finished near the top across many rolling
- * 3-year stretches earned its rate, and one that didn't got it from a single good run.
- */
-function quartileLine(fund: FundArtifact, answer: Answer): string {
-  if (answer.result.topQ === null) {
-    return "This fund has no rolling 3-year stretches to rank its dates over, so there is no track record behind the date beyond its all-history return.";
-  }
-  const share = formatPercentOfValue(answer.result.topQ);
-  const chance = formatPercentOfValue(BY_CHANCE);
-  if (answer.result.topQ > BY_CHANCE) {
-    return `Across ${fund.windows} rolling 3-year stretches, the ${ordinal(answer.date)} finished in the top quarter of dates ${share} of the time. Chance alone would give it ${chance}.`;
-  }
-  return `Across ${fund.windows} rolling 3-year stretches, the ${ordinal(answer.date)} finished in the top quarter of dates only ${share} of the time, against the ${chance} chance alone would give it.`;
+  if (fund.spreadPp < fund.cohortSpreadPp * 0.67) return `${typical} This one's is narrower.`;
+  return `${typical} This one's is close to that, so most of it comes with the length of the history.`;
 }
 
 /**
@@ -115,35 +80,32 @@ function quartileLine(fund: FundArtifact, answer: Answer): string {
  * awkward number rather than a tidied one.
  */
 function leaderLine(fund: FundArtifact, answer: Answer): string {
-  if (fund.windows === 0) return "";
-
-  const rows = fund.dates;
-  const best = rows.reduce((leader, row) => (row.w > leader.w ? row : leader), rows[0] ?? answer.result);
-  const own = answer.result.w;
-
-  if (best.d === answer.date || best.w <= own) {
-    return `Counting only the stretches each date led outright, the ${ordinal(answer.date)} led ${own.toFixed(0)} of them, more than any other date of the month.`;
+  if (fund.windows === 0) {
+    return "This fund is too young to compare its dates over 3-year stretches.";
   }
-  return `Counting only the stretches each date led outright, the ${ordinal(answer.date)} led ${own.toFixed(0)} while the ${ordinal(best.d)} led ${best.w.toFixed(0)}. The date named above is the one with the highest return over the whole history, which is not the same as the one that led most often.`;
+
+  const best = fund.dates.reduce((leader, row) => (row.w > leader.w ? row : leader), answer.result);
+  const own = `Across ${fund.windows} rolling 3-year stretches, the ${ordinal(answer.date)} led ${answer.result.w.toFixed(0)}`;
+
+  if (best.d === answer.date) return `${own}, more than any other date.`;
+  return `${own} and the ${ordinal(best.d)} led ${best.w.toFixed(0)}. The date is picked on the whole history, so it isn't always the one that led most often.`;
 }
 
 function confidenceLines(fund: FundArtifact, answer: Answer): string[] {
-  const lines = [stabilityLine(fund), cohortLine(fund), quartileLine(fund, answer)];
+  const lines = [stabilityLine(fund), cohortLine(fund), leaderLine(fund, answer)];
 
-  const leader = leaderLine(fund, answer);
-  if (leader) lines.push(leader);
-
-  if (!fund.metricsAgree) {
+  // On any other verdict the answer card has already said it (copy.ts).
+  if (!fund.metricsAgree && fund.verdict === "noise") {
     lines.push(
-      "The date with the highest return and the date that ended with the most money are not the same date here. When two measures of the same question disagree, the difference between the dates is noise.",
+      "The date with the highest XIRR and the date that ended with the most money are different here, another sign the gap is chance.",
     );
   }
 
   if (fund.confidence === "reduced") {
     lines.push(
       fund.trimmedFrom === undefined
-        ? `This fund is marked reduced confidence: ${fund.instalments} months of history leaves too few independent 3-year stretches for the numbers above to settle.`
-        : `This fund is marked reduced confidence because its published history was cut at ${formatNavDate(fund.trimmedFrom)}. Everything above is measured on what survived, not on the fund's whole life.`,
+        ? `Confidence is reduced because ${fund.instalments} months leaves too few separate 3-year stretches for these figures to settle.`
+        : "Confidence is reduced because part of the history is missing. These figures cover only what is left.",
     );
   }
 
@@ -151,7 +113,7 @@ function confidenceLines(fund: FundArtifact, answer: Answer): string[] {
 }
 
 export type MattersFigures = {
-  /** The named day's final value minus the median date's, in rupees. Can be negative. */
+  /** The best date's final value minus the median date's, in rupees. Can be negative. */
   edgeRupees: number;
   /** What one ₹10,000 instalment has been worth today, averaged across the history. */
   perInstalment: number;
@@ -160,7 +122,7 @@ export type MattersFigures = {
 };
 
 /**
- * The two rupee figures "What actually matters" weighs against each other. Exported so the
+ * The two rupee figures "What a missed instalment costs" weighs against each other. Exported so the
  * sentence and the bar chart beside it are one calculation, not two that happen to agree.
  */
 export function mattersFigures(fund: FundArtifact, answer: Answer): MattersFigures {
@@ -175,31 +137,29 @@ export function mattersFigures(fund: FundArtifact, answer: Answer): MattersFigur
 
 function mattersLines(fund: FundArtifact, answer: Answer): string[] {
   const { edgeRupees, perInstalment, invested } = mattersFigures(fund, answer);
+  const nth = `the ${ordinal(answer.date)}`;
+  const sip = `In a simulated SIP of ${formatRupees(NOTIONAL_MONTHLY)} a month, ${formatLakh(invested)} in all,`;
 
+  // The date is named on its rate of return, and the highest rate doesn't have to be the highest
+  // rupee total. Printing a shortfall as a gain would be a lie.
   const edge =
-    edgeRupees <= 0
-      ? `On a notional ${formatRupees(NOTIONAL_MONTHLY)} a month, choosing the ${ordinal(answer.date)} over a typical date of the month ended with ${formatRupees(Math.abs(edgeRupees))} less, on ${formatLakh(invested)} invested. The date is named on its rate of return, and a rate and a rupee total can disagree — which is itself a sign the dates are close together.`
-      : `On a notional ${formatRupees(NOTIONAL_MONTHLY)} a month, choosing the ${ordinal(answer.date)} over a typical date of the month was worth about ${formatRupees(edgeRupees)} on ${formatLakh(invested)} invested.`;
+    edgeRupees > 0
+      ? `${sip} ${nth} ended about ${formatRupees(edgeRupees)} above a typical date.`
+      : `${sip} ${nth} ended ${formatRupees(-edgeRupees)} below a typical date, despite its higher XIRR.`;
 
-  const missed = `One instalment missed is ${formatRupees(NOTIONAL_MONTHLY)} never invested. Across this fund's history an instalment has been worth ${formatRupees(perInstalment)} today on average, and anywhere from ${formatRupees(fund.instalmentLow)} to ${formatRupees(fund.instalmentHigh)} depending on the month it went in — so the average is not a promise about yours.`;
+  // D7: an average alone reads as a promise, so it never appears without its range.
+  const missed = `One instalment has been worth ${formatRupees(perInstalment)} today on average, and anywhere from ${formatRupees(fund.instalmentLow)} to ${formatRupees(fund.instalmentHigh)} depending on the month. That average is not a promise about yours.`;
 
-  // D7 is explicit that "a missed instalment costs more than the date spread" is not safe to
-  // assert universally, so this compares this fund's own two numbers and reports what it finds.
-  const scale =
-    perInstalment > Math.abs(edgeRupees)
-      ? `Missing one instalment therefore costs more than the date does, by a wide margin.`
-      : `For this fund the two are closer than usual, so neither figure dwarfs the other.`;
+  // The one thing no arithmetic on this page knows is when the reader is paid.
+  const timing =
+    "All of this assumes the money is in your account on the date you pick. A SIP that bounces is a missed instalment.";
 
-  // The one thing the shading cannot say for itself: a date is only worth choosing if the money
-  // is there on it, and no arithmetic on this page knows when the reader is paid.
-  const timing = `All of this assumes the instalment is funded on whichever date you pick. A SIP that bounces because the money hasn't arrived costs far more than any date here is worth.`;
-
-  return [edge, missed, scale, timing];
+  return [edge, missed, timing];
 }
 
 export function disclosureCopy(fund: FundArtifact, answer: Answer): DisclosureCopy {
   return {
-    chartCaption: `Top to bottom of this chart is ${formatPp(fund.spreadPp)} of XIRR. The axis is zoomed to this fund's own range, so the shape is visible at all.`,
+    chartCaption: `The axis is zoomed in. The shortest and tallest bars are ${formatPp(fund.spreadPp)} of XIRR apart.`,
     confidence: confidenceLines(fund, answer),
     matters: mattersLines(fund, answer),
   };

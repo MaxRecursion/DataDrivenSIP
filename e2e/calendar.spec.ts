@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * Organic redraw dropped it (2026-10-22): every figure in the grid is a full-history XIRR,
  * identical in every month, so paging only re-dealt the same 28 numbers into different
  * weekday columns. What is left to guard is what the one month must always say — 28 usable
- * dates, one named day, today marked once — and that the clock is read in the browser rather
+ * dates, one best date, today marked once — and that the clock is read in the browser rather
  * than baked in at build time.
  */
 

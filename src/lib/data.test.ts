@@ -93,10 +93,10 @@ describe("loadIndex", () => {
     expect(asked).toEqual(["/data/index.json"]);
   });
 
-  it("returns an empty list rather than throwing when it can't be read", async () => {
+  it("says it couldn't be read rather than throwing or passing for an empty index", async () => {
     const fetcher = (async () => {
       throw new Error("offline");
     }) as typeof fetch;
-    expect(await loadIndex(fetcher)).toEqual([]);
+    expect(await loadIndex(fetcher)).toBeNull();
   });
 });

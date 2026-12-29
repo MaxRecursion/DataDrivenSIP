@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_SIP_DATE,
-  addMonths,
   baselineDate,
   buildMonth,
   calendarDayInIndia,
   daysInMonth,
   monthLabel,
   monthOf,
-  monthsAhead,
-  sameMonth,
   weekdayLabels,
 } from "./calendar";
 
@@ -24,28 +21,6 @@ describe("daysInMonth", () => {
     expect(daysInMonth({ year: 2028, month: 1 })).toBe(29);
     // The century rule: 2100 is not a leap year.
     expect(daysInMonth({ year: 2100, month: 1 })).toBe(28);
-  });
-});
-
-describe("addMonths", () => {
-  it("rolls into the next year rather than producing a thirteenth month", () => {
-    expect(addMonths({ year: 2026, month: 11 }, 1)).toEqual({ year: 2027, month: 0 });
-    expect(addMonths({ year: 2026, month: 10 }, 3)).toEqual({ year: 2027, month: 1 });
-  });
-
-  it("rolls backwards without landing on a negative month", () => {
-    expect(addMonths({ year: 2026, month: 0 }, -1)).toEqual({ year: 2025, month: 11 });
-    expect(addMonths({ year: 2026, month: 1 }, -14)).toEqual({ year: 2024, month: 11 });
-  });
-});
-
-describe("monthsAhead", () => {
-  it("offers this month and the next three, which is as far as a reader may look", () => {
-    const months = monthsAhead({ year: 2026, month: 10 });
-
-    expect(months).toHaveLength(4);
-    expect(months[0]).toEqual({ year: 2026, month: 10 });
-    expect(months.at(-1)).toEqual({ year: 2027, month: 1 });
   });
 });
 
@@ -128,13 +103,6 @@ describe("monthOf", () => {
     expect(monthOf(new Date("2026-01-01T00:30:00Z"))).toEqual({ year: 2026, month: 0 });
     // 2025-12-31T19:00Z is past midnight in India, so it is already January there.
     expect(monthOf(new Date("2025-12-31T19:00:00Z"))).toEqual({ year: 2026, month: 0 });
-  });
-});
-
-describe("sameMonth", () => {
-  it("compares the year as well as the month", () => {
-    expect(sameMonth({ year: 2026, month: 0 }, { year: 2026, month: 0 })).toBe(true);
-    expect(sameMonth({ year: 2026, month: 0 }, { year: 2027, month: 0 })).toBe(false);
   });
 });
 

@@ -2,8 +2,8 @@
  * "How confident is this?", as two meters a reader can take in without reading the paragraphs
  * under them. Each shows this fund's figure as a bar, with a tick where it would need to land:
  *
- *   - Ordering repeated: stability on its −1 to 1 scale, against the 0.60 the verdict needs.
- *   - Top-quarter finishes: how often the named day finished in the top quarter of dates across
+ *   - Same order in both halves: stability on its −1 to 1 scale, against the 0.60 it needs.
+ *   - Top-quarter finishes: how often the best date finished in the top quarter of dates across
  *     rolling 3-year stretches, against the 25% chance alone would give it.
  *
  * Plain markup sized in rem, so it grows with the large-screen root scale and nothing can
@@ -14,7 +14,7 @@
 import type { FundArtifact } from "../../../shared/artifacts";
 import type { Answer } from "../../lib/answer";
 import { sharePercent, stabilityPercent } from "../../lib/charts";
-import { ordinal } from "../../lib/format";
+import { formatScore, ordinal } from "../../lib/format";
 
 const THRESHOLD = 0.6;
 const CHANCE = 25;
@@ -33,8 +33,8 @@ function Meter({ label, value, fill, mark, markLabel }: MeterProps) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-ink">{label}</span>
-        <span className="shrink-0 font-display text-xl text-ink">{value}</span>
+        <span className="text-sm">{label}</span>
+        <span className="tabular shrink-0 font-display text-xl leading-none">{value}</span>
       </div>
       <div className="relative mt-2 h-3 rounded-full bg-[color-mix(in_srgb,var(--ink)_10%,transparent)]">
         <div className="h-full rounded-full bg-up" style={{ width: `${clamp(fill)}%` }} />
@@ -43,7 +43,7 @@ function Meter({ label, value, fill, mark, markLabel }: MeterProps) {
           style={{ left: `${clamp(mark)}%` }}
         />
       </div>
-      <p className="mt-1.5 text-xs text-mute-text">{markLabel}</p>
+      <p className="mt-2 text-xs text-mute-text">{markLabel}</p>
     </div>
   );
 }
@@ -58,23 +58,23 @@ export default function ConfidenceGauge({ fund, answer }: Props) {
   const day = ordinal(answer.date);
 
   return (
-    <div data-chart="confidence" className="mb-4 grid grid-cols-1 gap-4 2xl:mb-3 2xl:gap-3">
+    <div data-chart="confidence" className="space-y-4">
       {stability === null || fund.stability === null ? null : (
         <Meter
-          label="Ordering repeated"
-          value={fund.stability.toFixed(2)}
+          label="Same order in both halves"
+          value={formatScore(fund.stability)}
           fill={stability}
           mark={stabilityPercent(THRESHOLD)!}
-          markLabel={`The tick is the ${THRESHOLD.toFixed(2)} it needs`}
+          markLabel={`Tick: the ${formatScore(THRESHOLD)} that counts as a pattern`}
         />
       )}
       {share === null ? null : (
         <Meter
-          label={`The ${day} in the top quarter`}
+          label={`3-year stretches with the ${day} in the top quarter`}
           value={`${Math.round(share)}%`}
           fill={share}
           mark={CHANCE}
-          markLabel={`The tick is the ${CHANCE}% chance alone would give`}
+          markLabel={`Tick: the ${CHANCE}% expected by chance`}
         />
       )}
     </div>

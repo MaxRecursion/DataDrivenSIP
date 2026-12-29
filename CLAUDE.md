@@ -18,6 +18,20 @@ Satoshi became Caprasimo and Figtree. The fund page was relaid out at the same t
 single answer card. What did not change: the engine, the thresholds, the one-screen dashboard
 rule, the performance budgets, and every rule under "Non-negotiable" below.
 
+**The interface was cut back on 2026-12-29**, at the user's request, after an audit of every
+screen. What it settled, so it doesn't creep back:
+
+- **Each fact is on the page once.** The answer card holds the date, one chip, one sentence and
+  three figures; the calendar holds the comparison with today or with the reader's own date; the
+  sections hold the working. The glance strip, the today line, the rupee sentence and the numbered
+  reason tiles said the same things again and are gone.
+- **One word for each thing.** The pick is the "best date", never the "named day". The chip and the
+  sentence under it are both written from `readingOf` in `src/lib/copy.ts`, and its labels are
+  "Date barely matters", "Thin edge", "Date made a difference" and "Too early to tell". The
+  artifact still says `verdict: "noise"`, and the thresholds behind it didn't move.
+- **Terms are explained where they first appear**: XIRR and pp in the answer card's first figure.
+- The theme and palette controls are in the footer. They are set once, and the header is for search.
+
 Two halves that never mix:
 
 - `/pipeline` — Node 22 + TypeScript, runs nightly, does all analysis, writes
@@ -101,8 +115,10 @@ Two halves that never mix:
   alphabetical by category and by name, carries no figures, and is not the one ranked list
   CLAUDE.md allows — that is still the trending five, and nothing else.
 - **Structured data describes only what the page shows.** The home page's questions live in
-  `src/lib/faq.ts`, are rendered in full, and are marked up from the same list; there is no
-  `FAQPage` on a page without an FAQ, no rating, no review, and no `SearchAction`, because there
+  `src/lib/faq.ts`, are in the prerendered HTML in full, and are marked up from the same list. Each
+  is a native `<details>` row (`components/details-row.tsx`), as each category on `/funds` is:
+  closed content that a crawler reads and a reader can open is allowed, content nobody can reach is
+  not. There is no `FAQPage` on a page without an FAQ, no rating, no review, and no `SearchAction`, because there
   is no URL that takes a query string. Marking up invisible content is how a site loses rich
   results rather than earning them.
 - The published data is kept out of the index by `X-Robots-Tag: noindex` in `_headers`, never by
@@ -116,7 +132,7 @@ Two halves that never mix:
   UK and Switzerland. No other analytics SDK, and no custom events.
 - The compliance footer and visible `navAsOf` appear on every page.
 - **The grid and the answer are the same number now, and that is worth protecting.** Cells print
-  each date's full-history XIRR and the named day is the greatest of them, so the picture and the
+  each date's full-history XIRR and the best date is the greatest of them, so the picture and the
   sentence cannot disagree. They used to: the pick ran on `meanPct` — average rank across rolling
   3-year windows — while the cells showed XIRR, and on Parag Parikh Flexi Cap the page named the
   24th while the 28th showed the higher figure. That confused a reader badly enough to be worth
@@ -138,35 +154,38 @@ Two halves that never mix:
   "0.00", and a ticker must not sit on a zero inside a sentence — "ended ₹0 apart" was on
   screen for half a second before anyone noticed.
 - **On large desktops (2xl, ≥1536px) the fund page is a one-screen dashboard.** Four columns
-  (name over the answer card; the calendar; the curve and confidence cards stacked; what
-  matters), every section held open, and the root font size scaled by
+  (name over the answer card; the calendar; XIRR by date over what a missed instalment costs; how
+  confident is this), every section held open, and the root font size scaled by
   `min(100vw / 120, 100vh / 60)` so the columns fill the screen rather than sitting in a
   corner. `e2e/wide.spec.ts` measures `scrollHeight ≤ innerHeight` at 1920×960, 2560×1320 and
-  3840×2080 on the longest-copy funds; all 999 were swept at 1920×960 when it shipped. It is
+  3840×2080 on the longest-copy funds; all 999 were swept at 1920×960 when it shipped, and all
+  1036 again on 2026-12-29. It is
   still one fund per page. It uses the same DOM at every width — named grid areas in
   `.fund-grid` rather than the old `contents` wrappers plus `order-*` — so the prerendered page
   never jumps, and anything sized in pixels must scale with `useRootScale()`. A new section or
   longer copy has to be re-measured there.
-- **The dashboard fits by folding the prose, not the charts.** Each disclosure card shows its
-  chart with every section held open, and its paragraphs sit behind a second, inner toggle that
-  exists only at 2xl (`Prose` in `disclosures.tsx`). Five paragraphs of confidence copy under
-  the gauges is what put 1920×960 past one screen. Below 2xl the card is already a disclosure,
-  so the prose is simply there — a second toggle inside the first would make a reader open two
-  things to read one.
+- **The dashboard fits because the copy is short, not because it is folded.** Until 2026-12-29
+  each card hid its paragraphs behind a second, inner toggle that existed only at 2xl. The
+  paragraphs were cut to what the charts and the answer card don't already say, and now they are
+  simply there at every width. A new sentence has to earn its line at 1920×960.
 - **The prerendered stylesheet is inlined, never linked.** `scripts/prerender.ts` reads the
   built CSS and writes it into every page's `<head>` as a `<style>` tag. A linked stylesheet
   measured as 99% of LCP under real throttling — a render-blocking file, however small, costs a
   full round trip before anything paints. Don't reintroduce `<link rel="stylesheet">` for the
   main bundle without re-measuring (PLAN.md D13).
-- **Caprasimo and Figtree are `font-display: optional`, not `swap`.** Confirmed both still
-  report `status: "loaded"` after a normal cold navigation, so the branded fonts still render in
-  practice; `optional` only degrades toward the fallback on a connection too slow for the pixel
-  timing to matter anyway. This is what gets CLS to exactly 0 — `swap` left a measurable, if
-  tiny, shift from the metric-matched fallback not being a pixel-perfect match (PLAN.md D13).
+- **Caprasimo and Figtree are `font-display: optional`, not `swap`, and preloaded.** `optional` is
+  what gets CLS to exactly 0 — `swap` left a measurable, if tiny, shift from the metric-matched
+  fallback not being a pixel-perfect match (PLAN.md D13). The preload is what makes `optional`
+  work: a face that isn't here for the first paint is never used on that page. Only Caprasimo was
+  preloaded until 2026-12-29, so all body text was the Arial fallback, while Figtree still
+  reported `status: "loaded"`, which only says the file arrived. `index.html` now preloads three
+  files, and an e2e test asks the browser which font it drew the text with instead of asking for
+  the status.
   They are self-hosted from `/fonts/v2/`, two subsets each, for the same reason the Fontshare
-  pair was: a Google Fonts `@import` is a render-blocking request to a third origin. ₹ (U+20B9)
-  is in each family's latin-ext slice, so both slices load and nothing borrows a rupee glyph
-  from the other family any more. The fallback overrides were measured against Arial in a real
+  pair was: a Google Fonts `@import` is a render-blocking request to a third origin. **Caprasimo has no ₹ and no
+  minus sign (U+2212)**, although its published unicode-range claims both and this file used to say
+  it had them: they fell through to whatever the device had. Two `@font-face` rules at the end of
+  the family take those two characters from Figtree at weight 800. The fallback overrides were measured against Arial in a real
   browser, not taken from a table; an e2e test asserts all three faces resolve.
 - Lighthouse CI runs with `throttlingMethod: "devtools"`, not the default `simulate`. Lantern's
   simulation attributed most of this page's LCP to script-parsing time it estimated from bundle
@@ -224,15 +243,16 @@ shadcn charts or Recharts), ApexCharts, React Router v7 declarative mode, Vitest
 pnpm. Don't add dependencies outside this list without asking.
 
 **ApexCharts is lazy, always.** Added 2026-09-22 at the user's request for the confidence
-gauges, the stretches-led columns and the what-matters bars (`src/components/charts/`). Built
-from `apexcharts/core` plus the `bar` and `radialBar` entries only, it measures ~175 KB gzipped,
-which is more than the rest of the app. It is reached only through the dynamic `import()` in
+gauges, the stretches-led columns and the what-matters bars (`src/components/charts/`). The
+gauges and the bars have since become plain markup, so only the stretches-led columns still use
+it, from `apexcharts/core` plus the `bar` entry. That is still ~160 KB gzipped, which is more than
+the rest of the app. It is reached only through the dynamic `import()` in
 `charts/apex.tsx`, from chart files that `disclosures.tsx` loads with `lazy()`, inside sections
 Radix doesn't render until opened. Never import it statically. `.size-limit.cjs`'s unchanged
 115 KB "Initial JavaScript" check is what catches it if someone does, and an e2e test asserts
 no Apex request happens before a section opens. Its animations are off, and
-`src/styles/index.css` holds its injected transitions to opacity. uPlot still draws "The full
-curve".
+`src/styles/index.css` holds its injected transitions to opacity. uPlot still draws
+"XIRR by date".
 
 **No animation library.** The reveal is hand-written on WAAPI in `src/components/animated.tsx`,
 with springs solved in `src/lib/spring.ts` and compiled to CSS `linear()` easings, and the

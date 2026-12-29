@@ -2,8 +2,17 @@ import { describe, expect, it } from "vitest";
 import meta from "../../public/data/meta.json";
 import type { DateResult, FundArtifact } from "../../shared/artifacts";
 import { pickAnswer, type Answer } from "./answer";
-import { answerCopy, MIN_EDGE_PP, MIN_WINDOWS, SETTLED_INSTALMENTS, SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD } from "./copy";
-import { formatNavDate, formatPp, formatYearsOfMonths } from "./format";
+import {
+  answerCopy,
+  mattersGlance,
+  MIN_EDGE_PP,
+  MIN_WINDOWS,
+  readingOf,
+  SPREAD_THRESHOLD_PP,
+  STABILITY_THRESHOLD,
+  verdictLabel,
+} from "./copy";
+import { formatNavDate, formatYearsOfMonths, ordinal } from "./format";
 
 const dateAt = (d: number, over: Partial<DateResult> = {}): DateResult => ({
   d,
@@ -18,7 +27,7 @@ const dateAt = (d: number, over: Partial<DateResult> = {}): DateResult => ({
 /**
  * Kotak's own value extremes: the 1st invests earliest and ends highest, the 20th lowest, and
  * the gap between them is the artifact's spreadRupees. The default fund carries this shape so
- * the rupee line has two different dates to name.
+ * the rupee figure has two different dates to name.
  */
 const kotakCorpus = (d: number) => (d === 1 ? 7_396_166 : d === 20 ? 7_336_690 : 7_350_000);
 
@@ -51,19 +60,18 @@ const answerOn = (date: number, edgePp: number): Answer => ({
   date,
   result: dateAt(date),
   edgePp,
-  medianXirr: dateAt(date).xirr - edgePp,
 });
 
 const copyFor = (fund: Partial<FundArtifact>, answer: Answer) => answerCopy(fundWith(fund), answer);
 
 /** Every user-facing string in one place, for the checks that apply to all of them. */
 const allStrings = (copy: ReturnType<typeof answerCopy>) => [
+  copy.label,
   copy.headline,
   ...copy.caveats,
-  copy.rupeeLine,
+  ...Object.values(copy.rupeeParts),
   copy.mattersGlance,
   copy.srSummary,
-  ...(copy.xirrExtremes ? [copy.xirrExtremes] : []),
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -108,29 +116,22 @@ const realCopy = (code: number) => {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Headline
+// The chip and the sentence under it
 
-describe("the headline", () => {
+describe("the label and the sentence under it", () => {
   it("leads with the length of the history when there is too little of it, whatever the verdict", () => {
     // `windows`, not `confidence`, is what selects this row: D21 made every trimmed fund reduced
     // however long it is, and a fund with thirteen years of history must not be told it has too
     // little. Five windows on 40 months is what the engine actually produces for such a fund.
-    const copy = copyFor(
-      { confidence: "reduced", verdict: "marginal", instalments: 40, windows: 5, spreadPp: 0.767, stability: -0.547 },
-      answerOn(4, 0.124),
-    );
-    expect(copy.headline).toBe(
-      "The 4th had the highest full-history XIRR for this fund. But 40 months of history is too little to tell whether the date matters at all.",
-    );
-  });
-
-  it("puts a thin history ahead of a meaningful verdict, so it can't be dressed up", () => {
-    const copy = copyFor(
-      { confidence: "reduced", verdict: "meaningful", instalments: 37, windows: 1, spreadPp: 0.9, stability: 0.8 },
-      answerOn(7, 0.4),
-    );
-    expect(copy.headline).toContain("too little to tell whether the date matters");
-    expect(copy.headline).not.toContain("above the middle of the month");
+    for (const verdict of ["marginal", "meaningful"] as const) {
+      const copy = copyFor(
+        { confidence: "reduced", verdict, instalments: 40, windows: 5, spreadPp: 0.767, stability: 0.8 },
+        answerOn(4, 0.124),
+      );
+      expect(copy.reading).toBe("early");
+      expect(copy.label).toBe("Too early to tell");
+      expect(copy.headline).toBe("40 months of history is too little to tell whether the date matters.");
+    }
   });
 
   it("says which of the two is wrong when a fund is both cut short and short to begin with", () => {
@@ -141,62 +142,69 @@ describe("the headline", () => {
       answerOn(7, 0.4),
     );
     expect(copy.headline).toBe(
-      "The 7th had the highest full-history XIRR for this fund. Part of its history couldn't be used, so that reads on 38 months rather than the fund's whole life.",
+      "Part of this fund's history couldn't be used, and the 38 months left are too few to tell whether the date matters.",
     );
   });
 
-  it("calls a noise verdict noise rather than inventing a reason to prefer the date", () => {
+  it("says the date barely matters on a noise verdict, rather than inventing a reason to prefer it", () => {
     const copy = copyFor({ verdict: "noise" }, answerOn(12, 0.031));
+    expect(copy.label).toBe("Date barely matters");
     expect(copy.headline).toBe(
-      "The 12th had the highest full-history XIRR for this fund. The 28 dates sit close enough together that the difference between them is noise rather than a date effect.",
+      "The 28 dates finished so close together that the difference is more likely chance than a pattern.",
     );
   });
 
-  it("falls back to the noise line for any verdict whose edge is too small to print", () => {
+  it("falls back to that line for any verdict whose edge is too small to print", () => {
     // 0.005 pp rounds away to "0.00 pp", so claiming it would be claiming a number the reader
     // cannot see. The boundary is inclusive.
-    const meaningful = copyFor({ verdict: "meaningful", spreadPp: 0.3, stability: 0.7 }, answerOn(12, MIN_EDGE_PP));
-    const marginal = copyFor({ verdict: "marginal", spreadPp: 0.3, stability: 0.5 }, answerOn(12, 0.001));
-    expect(meaningful.headline).toContain("is noise rather than a date effect");
-    expect(marginal.headline).toContain("is noise rather than a date effect");
+    expect(copyFor({ verdict: "meaningful", spreadPp: 0.3, stability: 0.7 }, answerOn(12, MIN_EDGE_PP)).reading).toBe("level");
+    expect(copyFor({ verdict: "marginal", spreadPp: 0.3, stability: 0.5 }, answerOn(12, 0.001)).reading).toBe("level");
   });
 
-  it("says the spread isn't consistent when marginal came from spread alone", () => {
+  it("says the pattern may not hold when marginal came from the gap alone", () => {
     const copy = copyFor({ verdict: "marginal", spreadPp: 0.282, stability: 0.557 }, answerOn(12, 0.06));
+    expect(copy.label).toBe("Thin edge");
     expect(copy.headline).toBe(
-      "The 12th had the highest full-history XIRR for this fund. Dates in this fund have differed by up to 0.28 pp, but not consistently, so the pattern may not hold.",
+      "The gap between dates is wide, but the same dates didn't keep doing well, so the pattern may not hold.",
     );
   });
 
-  it("names how little the edge is when marginal came from stability alone", () => {
+  it("says how little it was when marginal came from stability alone", () => {
     const copy = copyFor({ verdict: "marginal", spreadPp: 0.081, stability: 0.782 }, answerOn(12, 0.024));
-    expect(copy.headline).toBe(
-      "The 12th had the highest full-history XIRR for this fund. The same dates kept doing well across the history, but by very little: 0.02 pp above the middle of the month.",
-    );
+    expect(copy.label).toBe("Thin edge");
+    expect(copy.headline).toBe("The same dates kept doing well across the history, but by very little.");
   });
 
-  it("states the edge and the years behind it when the verdict is meaningful", () => {
+  it("states the years behind it when the verdict is meaningful", () => {
     const copy = copyFor(
       { verdict: "meaningful", spreadPp: 0.276, stability: 0.741, navFrom: "2018-02-06" },
       answerOn(12, 0.037),
     );
+    expect(copy.label).toBe("Date made a difference");
     expect(copy.headline).toBe(
-      "The 12th had the highest full-history XIRR for this fund. It sits 0.04 pp above the middle of the month, over 8.6 years.",
+      "The same dates kept doing well over 8.6 years, and the gap between them is wide enough to notice.",
     );
   });
 
   it("never reads a null stability as stable, matching the engine's own rule", () => {
     // Stability is null when it can't be computed. Treating that as "above the threshold" would
     // turn an unmeasurable fund into a consistent one.
-    const copy = copyFor({ verdict: "marginal", spreadPp: 0.4, stability: null }, answerOn(12, 0.06));
-    expect(copy.headline).toContain("but not consistently");
+    expect(copyFor({ verdict: "marginal", spreadPp: 0.4, stability: null }, answerOn(12, 0.06)).reading).toBe("unsteady");
   });
 
   it("drops to the quietest line when an artifact disagrees with the thresholds it was graded by", () => {
     // Neither test passes, so no marginal row applies. A stale artifact must not produce a
-    // headline that overclaims, and must not throw on the page either.
-    const copy = copyFor({ verdict: "marginal", spreadPp: 0.1, stability: 0.2 }, answerOn(12, 0.06));
-    expect(copy.headline).toContain("is noise rather than a date effect");
+    // sentence that overclaims, and must not throw on the page either.
+    expect(copyFor({ verdict: "marginal", spreadPp: 0.1, stability: 0.2 }, answerOn(12, 0.06)).reading).toBe("level");
+  });
+
+  it("gives everything outside the card the same label the card shows", () => {
+    // The chip used to read the raw verdict while the sentence checked the history first, so a
+    // young fund said "Thin edge" above "too little history to tell".
+    for (const code of [119775, 151713, 103490, 142110, 145137, 120497]) {
+      const fund = published(code);
+      expect(verdictLabel(fund, pickAnswer(fund))).toBe(realCopy(code).label);
+    }
   });
 });
 
@@ -205,76 +213,36 @@ describe("the headline", () => {
 
 describe("the caveats", () => {
   const disagree =
-    "The date with the highest XIRR and the date with the highest final value differ here, which points to noise.";
+    "The date with the highest XIRR and the date with the highest final value are different here, which suggests the gap is chance.";
 
   it("says so when the two metrics point at different dates", () => {
     const copy = copyFor({ verdict: "marginal", spreadPp: 0.3, metricsAgree: false }, answerOn(12, 0.06));
-    expect(copy.caveats).toContain(disagree);
+    expect(copy.caveats).toEqual([disagree]);
   });
 
-  it("leaves that line out on a noise verdict, which has already said it", () => {
-    const copy = copyFor({ verdict: "noise", metricsAgree: false }, answerOn(12, 0.031));
-    expect(copy.caveats).not.toContain(disagree);
+  it("leaves that line out where the sentence above has already said it", () => {
+    expect(copyFor({ verdict: "noise", metricsAgree: false }, answerOn(12, 0.031)).caveats).toEqual([]);
+    expect(copyFor({ verdict: "marginal", windows: 5, metricsAgree: false }, answerOn(12, 0.06)).caveats).toEqual([]);
   });
 
-  it("warns that a short history produces this spread on its own (D21)", () => {
-    const copy = copyFor(
-      { verdict: "meaningful", instalments: 94, spreadPp: 0.3, stability: 0.712 },
-      answerOn(12, 0.0775),
-    );
-    expect(copy.caveats).toContain(
-      "This fund has 94 months of history, fewer than eight years. A spread of 0.30 pp is hard to tell apart from the noise a history this short produces, so this verdict reflects the length of the history as much as the fund.",
-    );
-  });
-
-  it("stops warning about history length at eight years of instalments", () => {
-    const short = copyFor({ verdict: "meaningful", instalments: SETTLED_INSTALMENTS - 1 }, answerOn(12, 0.06));
-    const settled = copyFor({ verdict: "meaningful", instalments: SETTLED_INSTALMENTS }, answerOn(12, 0.06));
-    expect(short.caveats.some((line) => line.includes("fewer than eight years"))).toBe(true);
-    expect(settled.caveats.some((line) => line.includes("fewer than eight years"))).toBe(false);
-  });
-
-  it("doesn't blame history length for a noise verdict, which claimed nothing to begin with", () => {
-    const copy = copyFor({ verdict: "noise", instalments: 40 }, answerOn(12, 0.031));
-    expect(copy.caveats).toEqual([]);
-  });
-
-  it("admits when the published history starts later than the fund's own first NAV", () => {
+  it("admits when the usable history starts later than the fund did", () => {
     const copy = copyFor({ trimmedFrom: "2013-04-22", navFrom: "2013-04-22" }, answerOn(12, 0.031));
     expect(copy.caveats).toEqual([
-      "The published history starts on 22 April 2013, where a re-denomination or a gap months long cut the series. Everything before that is missing, so this is not the fund's whole life.",
+      "NAVs before 22 April 2013 are left out because of a long gap or a change in unit value, so this is not the fund's whole life.",
     ]);
   });
 
-  it("stacks all three in a fixed order, so the page never reshuffles its own hedges", () => {
-    const copy = copyFor(
-      {
-        verdict: "marginal",
-        spreadPp: 0.3,
-        instalments: 40,
-        metricsAgree: false,
-        trimmedFrom: "2013-04-22",
-        navFrom: "2013-04-22",
-      },
-      answerOn(12, 0.06),
-    );
-    expect(copy.caveats).toHaveLength(3);
-    expect(copy.caveats[0]).toContain("highest XIRR");
-    expect(copy.caveats[1]).toContain("fewer than eight years");
-    expect(copy.caveats[2]).toContain("published history starts on");
-  });
-
-  it("has nothing to add when the fund agrees with itself and has history behind it", () => {
+  it("has nothing to add when the fund agrees with itself and has its whole history", () => {
     expect(copyFor({ verdict: "meaningful", spreadPp: 0.3, stability: 0.7 }, answerOn(12, 0.06)).caveats).toEqual([]);
   });
 });
 
 // ---------------------------------------------------------------------------------------------
-// Rupee line (D1)
+// The rupee figure (D1)
 
-describe("the rupee line", () => {
+describe("the rupee figure", () => {
   it("names the value extremes, not the XIRR extremes, because rupees are what it reports", () => {
-    // The 26th wins on XIRR and the 5th on final value. D1 says the line compares final values.
+    // The 26th wins on XIRR and the 5th on final value. D1 says the figure compares final values.
     const dates = Array.from({ length: 28 }, (_, i) => dateAt(i + 1));
     const copy = copyFor(
       {
@@ -287,30 +255,39 @@ describe("the rupee line", () => {
       },
       answerOn(12, 0.031),
     );
-    expect(copy.rupeeLine).toContain("(the 5th and 9th)");
-    expect(copy.rupeeLine).not.toContain("26th");
-    expect(copy.xirrExtremes).toBe("The highest and lowest XIRR were on the 26th and the 1st.");
+    expect(copy.rupeeParts.pair).toBe("the 5th and the 9th");
+    expect(copy.rupeeGap).toBe(200_000);
   });
 
-  it("reads as one sentence with the notional amount, the base and the span all stated", () => {
-    const copy = copyFor({}, answerOn(12, 0.031));
-    expect(copy.rupeeLine).toBe(
-      "For a notional ₹10,000 monthly SIP, the highest- and lowest-value dates (the 1st and 20th) ended ₹59,476 apart on ₹16.4 lakh invested, 0.8% of the ₹74.0 lakh it grew to, over 13.7 years.",
-    );
+  it("states the notional amount, the base and the span", () => {
+    const { rupeeGap, rupeeParts } = copyFor({}, answerOn(12, 0.031));
+    expect(rupeeGap).toBe(59_476);
+    expect(rupeeParts).toEqual({
+      pair: "the 1st and the 20th",
+      monthly: "₹10,000",
+      share: "0.8%",
+      grewTo: "₹74.0 lakh",
+      years: "13.7 years",
+    });
   });
 
   it("takes the percentage against the highest corpus, which is the base D1 fixes", () => {
     const dates = Array.from({ length: 28 }, (_, i) => dateAt(i + 1, i === 0 ? { corpus: 2_000_000 } : {}));
-    const copy = copyFor({ dates, spreadRupees: 1_000_000 }, answerOn(12, 0.031));
+    const { rupeeParts } = copyFor({ dates, spreadRupees: 1_000_000 }, answerOn(12, 0.031));
     // 10,00,000 of 20,00,000, not of the lowest corpus — and the base is named, so a reader can
-    // check the division instead of taking "of final value" on trust.
-    expect(copy.rupeeLine).toContain("50.0% of the ₹20.0 lakh it grew to");
+    // check the division instead of taking it on trust.
+    expect([rupeeParts.share, rupeeParts.grewTo]).toEqual(["50.0%", "₹20.0 lakh"]);
   });
+});
 
-  it("is shown whatever the verdict, since the rupee gap is a fact about the fund", () => {
-    for (const verdict of ["noise", "marginal", "meaningful"] as const) {
-      expect(copyFor({ verdict }, answerOn(12, 0.06)).rupeeLine).toContain("For a notional ₹10,000 monthly SIP");
-    }
+describe("the date against one missed instalment", () => {
+  it("says which of this fund's own two figures is larger", () => {
+    expect(mattersGlance(80_000, 12_000)).toBe(
+      "Missing one instalment costs more than this date gains over a typical one.",
+    );
+    expect(mattersGlance(10_000, 12_000)).toBe(
+      "For this fund, the date made at least as much difference as one missed instalment.",
+    );
   });
 });
 
@@ -319,14 +296,14 @@ describe("the rupee line", () => {
 
 describe("the screen-reader summary", () => {
   it("names the day, which is the whole of what the grid shows visually", () => {
-    expect(copyFor({}, answerOn(6, 0.031)).srSummary).toBe("Best SIP day: the 6th.");
+    expect(copyFor({}, answerOn(6, 0.031)).srSummary).toBe("Best SIP date: the 6th.");
   });
 
   it("says the same thing whatever the verdict is, because the grid does too", () => {
     // The summary stands in for the calendar, not for the headline: the caveats are read out
     // separately, and a reader who hears the grid twice over learns nothing the second time.
     for (const verdict of ["noise", "marginal", "meaningful"] as const) {
-      expect(copyFor({ verdict }, answerOn(21, 0.4)).srSummary).toBe("Best SIP day: the 21st.");
+      expect(copyFor({ verdict }, answerOn(21, 0.4)).srSummary).toBe("Best SIP date: the 21st.");
     }
   });
 });
@@ -344,7 +321,7 @@ function highestXirrDate(fund: FundArtifact): number {
   return fund.dates.reduce((best, row) => (row.xirr > best.xirr ? row : best)).d;
 }
 
-/** Mirrors corpusExtremes in copy.ts: the two rows the rupee line actually names. */
+/** Mirrors corpusExtremes in copy.ts: the two rows the rupee figure compares. */
 function corpusExtremes(fund: FundArtifact): { highest: DateResult; lowest: DateResult } {
   let highest = fund.dates[0]!;
   let lowest = highest;
@@ -355,11 +332,6 @@ function corpusExtremes(fund: FundArtifact): { highest: DateResult; lowest: Date
   return { highest, lowest };
 }
 
-const nth = (d: number) => {
-  const suffix = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th";
-  return `${d}${suffix}`;
-};
-
 describe("copy for real published funds", () => {
   /**
    * Branch coverage uses the fixed inputs above. Published funds can change branch as NAVs
@@ -369,81 +341,48 @@ describe("copy for real published funds", () => {
    * copied from a snapshot — so a real nightly NAV refresh, which moves these funds' numbers by
    * a hundredth of a point most nights, can't break a passing test on its own.
    */
-  it("names Kotak Mid Cap's own highest date, whichever one that currently is (119775, noise)", () => {
+  it("names Kotak Mid Cap's own highest date, whichever one that currently is (119775)", () => {
     const fund = published(119775);
     const copy = realCopy(119775);
-    const best = highestXirrDate(fund);
-
-    expect(copy.headline).toContain(`The ${nth(best)} had the highest full-history XIRR`);
-    expect(copy.srSummary).toBe(`Best SIP day: the ${nth(best)}.`);
-
-    if (fund.verdict === "noise") {
-      expect(copy.headline).toContain("noise rather than a date effect");
-      expect(copy.caveats).toEqual([]);
-    }
+    expect(copy.srSummary).toBe(`Best SIP date: the ${ordinal(highestXirrDate(fund))}.`);
+    if (fund.verdict === "noise") expect(copy.caveats).toEqual([]);
 
     const { highest, lowest } = corpusExtremes(fund);
-    const gap = highest.corpus - lowest.corpus;
-    expect(copy.rupeeLine).toContain(`(the ${nth(highest.d)} and ${nth(lowest.d)})`);
-    expect(copy.rupeeLine).toContain(gap.toLocaleString("en-IN"));
+    expect(copy.rupeeParts.pair).toBe(`the ${ordinal(highest.d)} and the ${ordinal(lowest.d)}`);
+    expect(copy.rupeeGap).toBe(highest.corpus - lowest.corpus);
   });
 
   it("describes the current history of a young fund without assuming it stays short (151713)", () => {
     const fund = published(151713);
     const copy = realCopy(151713);
-    const best = highestXirrDate(fund);
-
-    expect(copy.headline).toContain(`The ${nth(best)} had the highest full-history XIRR`);
-    expect(copy.headline.includes("months of history is too little")).toBe(
-      fund.windows < MIN_WINDOWS && fund.trimmedFrom === undefined,
-    );
+    expect(copy.reading === "early").toBe(fund.windows < MIN_WINDOWS);
     if (fund.windows < MIN_WINDOWS && fund.trimmedFrom === undefined) {
       expect(copy.headline).toContain(`${fund.instalments} months of history is too little`);
-      // D21: don't repeat the month count after the headline has already given it.
-      expect(copy.caveats.join(" ")).not.toContain(`${fund.instalments} months of history, fewer than eight years`);
-    }
-    if (!fund.metricsAgree && fund.verdict !== "noise") {
-      expect(copy.caveats[0]).toContain("points to noise");
     }
   });
 
-  it("reports a fund whose spread comes from stability rather than magnitude (103490)", () => {
+  it("dates the rupee figure from its instalments rather than the NAV span (103490)", () => {
+    // 245 instalments over twelve: the stated years have to match what that many ₹10,000
+    // instalments cover, or the reader's own multiplication fails.
     const fund = published(103490);
-    const copy = realCopy(103490);
-    const { highest, lowest } = corpusExtremes(fund);
-
-    expect(copy.headline).toContain(`The ${nth(highestXirrDate(fund))} had the highest full-history XIRR`);
-    expect(copy.rupeeLine).toContain(`(the ${nth(highest.d)} and ${nth(lowest.d)})`);
-    // 245 instalments over twelve, not the NAV span: the rupee line's own stated years has to
-    // match what that many ₹10,000 instalments actually cover, not the fund's NAV history.
-    expect(copy.rupeeLine).toContain(formatYearsOfMonths(fund.instalments));
+    expect(realCopy(103490).rupeeParts.years).toBe(formatYearsOfMonths(fund.instalments));
   });
 
-  it.each([142110, 145137])("matches the current verdict and history length of fund %s", (code) => {
+  it.each([142110, 145137])("matches the current verdict of fund %s", (code) => {
     const fund = published(code);
-    const copy = realCopy(code);
     const answer = pickAnswer(fund);
-
-    expect(copy.headline).toContain(`The ${nth(highestXirrDate(fund))} had the highest full-history XIRR`);
-    const meaningful = fund.windows >= MIN_WINDOWS && fund.verdict === "meaningful" && answer.edgePp > MIN_EDGE_PP;
-    expect(copy.headline.includes("It sits")).toBe(meaningful);
-    if (meaningful) expect(copy.headline).toContain(`${formatPp(answer.edgePp)} above the middle of the month`);
-
-    // A fund may cross eight years on any refresh. Fixed boundary cases above cover both
-    // sides; this integration check follows the artifact rather than pinning its old age.
-    const shortHistory = fund.verdict !== "noise" && fund.instalments < SETTLED_INSTALMENTS;
-    const caveats = copy.caveats.join(" ");
-    expect(caveats.includes("history this short produces")).toBe(shortHistory);
-    if (shortHistory) expect(caveats).toContain(formatPp(fund.spreadPp));
+    const clear = fund.windows >= MIN_WINDOWS && fund.verdict === "meaningful" && answer.edgePp > MIN_EDGE_PP;
+    expect(readingOf(fund, answer) === "clear").toBe(clear);
+    expect(realCopy(code).headline.includes("wide enough to notice")).toBe(clear);
   });
 
   it("owns up to the cut series on a trimmed fund, without also calling it too short (120497)", () => {
     const fund = published(120497);
     const copy = realCopy(120497);
     expect(fund.trimmedFrom).toBeDefined();
-    // 160-odd months and well over MIN_WINDOWS is not a short history, so the headline must not
+    // 160-odd months and well over MIN_WINDOWS is not a short history, so the sentence must not
     // withhold the verdict — only the caveat below carries the scope warning.
-    expect(fund.windows).toBeGreaterThanOrEqual(24);
+    expect(fund.windows).toBeGreaterThanOrEqual(MIN_WINDOWS);
 
     expect(copy.caveats.join(" ")).toContain(formatNavDate(fund.trimmedFrom!));
     expect(copy.caveats.join(" ")).toContain("not the fund's whole life");
@@ -520,11 +459,11 @@ describe("the words this page can't use", () => {
   ];
 
   /**
-   * "Best" left the banned list when the product became "the best day of the month". It is still
+   * "Best" left the banned list when the product became "the best date of the month". It is still
    * forbidden of a fund — there is no ranking of funds anywhere — so the phrases that may carry
    * it are named rather than the word being let go entirely.
    */
-  const ALLOWED = ["Best SIP day", "Best day", "best day of the month"];
+  const ALLOWED = ["Best SIP date"];
 
   const offences = (text: string) => {
     let copy = text;

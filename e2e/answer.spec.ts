@@ -20,7 +20,7 @@ const SHORT = {
 /**
  * The grid is `aria-hidden`, so it exposes no roles to query and its numerals are not
  * accessible text. These attributes are the contract that makes it testable: every cell carries
- * `data-date`, the 29th onwards carry `data-unavailable`, the named day carries `data-answer`,
+ * `data-date`, the 29th onwards carry `data-unavailable`, the best date carries `data-answer`,
  * today carries `data-baseline`, and every SIP cell carries `data-direction`.
  */
 const SIP_CELLS = "[data-date]:not([data-unavailable])";
@@ -169,7 +169,7 @@ test("ignores salary and buffer in the URL rather than answering differently", a
   expect(errors).toEqual([]);
 });
 
-test("a fund with a short history says so instead of naming a date effect", async ({ page, request }) => {
+test("a fund with a short history says so instead of claiming a pattern", async ({ page, request }) => {
   const errors = watchForErrors(page);
 
   // The month count is whatever the nightly data says it is: it was 40, then 41, and will keep
@@ -188,6 +188,7 @@ test("a fund with a short history says so instead of naming a date effect", asyn
   // The fund's verdict is "marginal" on a spread a short history produces on its own, so the
   // length of the history has to outrank the verdict in the copy.
   await expect(page.getByText(`${fund.instalments} months of history is too little to tell`)).toBeVisible();
+  await expect(page.locator("[data-verdict]")).toHaveText("Too early to tell");
 
   // "No crash" is the other half: the answer still renders, fully formed.
   await settled(page);
@@ -200,7 +201,7 @@ test("tells a screen reader the day, since the calendar is hidden from it", asyn
 
   const date = await answerFromHeading(page);
   const suffix = ["th", "st", "nd", "rd"][date % 10 > 3 || (date > 10 && date < 14) ? 0 : date % 10];
-  await expect(page.getByRole("main")).toContainText(`Best SIP day: the ${date}${suffix}.`);
+  await expect(page.getByRole("main")).toContainText(`Best SIP date: the ${date}${suffix}.`);
 });
 
 test("a keyboard-only reader can search a fund and land on its answer", async ({ page }) => {
@@ -229,7 +230,7 @@ test("a keyboard-only reader can search a fund and land on its answer", async ({
   expect(errors).toEqual([]);
 });
 
-test("shows a verdict chip and compares a tapped SIP date without changing the named day", async ({ page }) => {
+test("labels the answer and compares a tapped SIP date without changing it", async ({ page }) => {
   await page.goto(`/f/${KOTAK.code}`);
   await settled(page);
 
@@ -241,10 +242,25 @@ test("shows a verdict chip and compares a tapped SIP date without changing the n
   await expect(page.locator("[data-compare-copy]")).toContainText(new RegExp(`${other}(st|nd|rd|th)`));
   await expect(page.locator(`[data-date="${other}"][data-compare]`)).toHaveCount(1);
   await expect(answerHeading(page)).toHaveText(ANSWER_HEADING);
-  await expect(page.locator("[data-paperwork]")).toContainText("Changing a SIP date at the AMC is a form");
+  await expect(page.locator("[data-compare-copy]")).toContainText("Moving a SIP takes a fund house form");
+
+  // The keyboard's way to the same comparison, since the grid is hidden from it.
+  await expect(page.getByLabel(/I SIP on the/)).toHaveValue(String(other));
 });
 
-test("notes when the named day changed since the reader last opened the page", async ({ page }) => {
+test("picking a date to compare moves nothing on the page", async ({ page }) => {
+  await page.goto(`/f/${KOTAK.code}`);
+  await settled(page);
+
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const before = await height();
+  for (const day of [1, 5, 20, 28]) {
+    await page.locator(`${SIP_CELLS}[data-date="${day}"]`).click();
+    expect(await height(), `after picking the ${day}`).toBe(before);
+  }
+});
+
+test("notes when the best date changed since the reader last visited", async ({ page }) => {
   await page.goto(`/f/${KOTAK.code}`);
   await settled(page);
   const named = await answerFromHeading(page);
@@ -262,7 +278,7 @@ test("notes when the named day changed since the reader last opened the page", a
   await page.reload();
   await settled(page);
   await expect(page.locator("[data-named-shift]")).toContainText(
-    new RegExp(`When you last opened this page, it named the ${previous}(st|nd|rd|th)`),
+    new RegExp(`When you last visited, this was the ${previous}(st|nd|rd|th)`),
   );
   await expect(answerHeading(page)).toHaveText(ANSWER_HEADING);
 });

@@ -72,14 +72,3 @@ export function heatForMonth(
     }),
   );
 }
-
-/**
- * The distance the shading covers, in percentage points: the weakest date to the strongest. The
- * caller prints it, because a ramp with no stated span invites the reader to supply their own,
- * and theirs will be far too large.
- */
-export function heatSpanPp(xirrByDate: ReadonlyMap<number, number>): number {
-  const values = [...xirrByDate.values()];
-  if (values.length === 0) return 0;
-  return Math.max(...values) - Math.min(...values);
-}

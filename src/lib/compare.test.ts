@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DateResult, FundArtifact } from "../../shared/artifacts";
 import type { Answer } from "./answer";
-import {
-  compareDayCopy,
-  mattersGlance,
-  namedDayShiftCopy,
-  paperworkCopy,
-  shareCopy,
-  stickyCopy,
-  todayCopy,
-  verdictLabel,
-  xirrExtremes,
-  xirrExtremesLine,
-} from "./compare";
+import { compareDayCopy, namedDayShiftCopy, shareCopy, todayCopy, xirrExtremes } from "./compare";
 
 const dateAt = (d: number, over: Partial<DateResult> = {}): DateResult => ({
   d,
@@ -46,153 +35,90 @@ const fund = (over: Partial<FundArtifact> = {}): FundArtifact => ({
   ...over,
 });
 
-const named = (d: number, over: Partial<DateResult> = {}): Answer => ({
+const answerOn = (d: number): Answer => ({
   date: d,
-  result: dateAt(d, { xirr: 20.3, corpus: 1_050_000, ...over }),
+  result: dateAt(d, { xirr: 20.3, corpus: 1_050_000 }),
   edgePp: 0.03,
-  medianXirr: 20.27,
-});
-
-describe("verdictLabel", () => {
-  it("names noise as noise", () => {
-    expect(verdictLabel("noise")).toBe("Noise");
-    expect(verdictLabel("marginal")).toBe("Thin edge");
-    expect(verdictLabel("meaningful")).toBe("Date effect");
-  });
 });
 
 describe("compareDayCopy", () => {
-  it("says so when the tapped date is the named day", () => {
-    const row = dateAt(26, { xirr: 20.3 });
-    expect(compareDayCopy(row, row)).toBe("The 26th is the named day.");
+  const best = dateAt(26, { xirr: 20.3, corpus: 1_050_000 });
+
+  it("says so when the chosen date is the best one", () => {
+    expect(compareDayCopy(best, best)).toBe("The 26th is this fund's best SIP date.");
   });
 
-  it("states the XIRR gap and the rupee gap against the named day", () => {
-    const answer = dateAt(26, { xirr: 20.3, corpus: 1_050_000 });
-    const other = dateAt(5, { xirr: 20.2, corpus: 1_038_000 });
-    expect(compareDayCopy(answer, other)).toBe(
-      "The 5th sits 0.10 pp below the 26th. Notional SIP ended ₹12,000 lower.",
+  it("states the XIRR gap, the rupee gap and what moving takes", () => {
+    expect(compareDayCopy(best, dateAt(5, { xirr: 20.2, corpus: 1_038_000 }))).toBe(
+      "The 5th has a 0.10 pp lower XIRR than the 26th, and ended ₹12,000 lower on ₹10,000 a month. Moving a SIP takes a fund house form.",
     );
   });
 
-  it("does not print a signed zero when XIRR matches", () => {
-    const answer = dateAt(26, { xirr: 20.3, corpus: 1_050_000 });
-    const other = dateAt(5, { xirr: 20.3, corpus: 1_050_000 });
-    expect(compareDayCopy(answer, other)).toBe(
-      "The 5th and the 26th have the same full-history XIRR.",
+  it("doesn't hide that a lower rate can end with more money", () => {
+    // The highest rate and the highest total are different dates on hundreds of funds. The two
+    // halves point opposite ways there, and "and" would read as a mistake.
+    expect(compareDayCopy(best, dateAt(1, { xirr: 20.2, corpus: 1_060_000 }))).toContain(
+      "than the 26th, but ended ₹10,000 higher",
     );
+  });
+
+  it("prints a level date as level, never as a gap of zero", () => {
+    const text = compareDayCopy(best, dateAt(5, { xirr: 20.3, corpus: 1_050_000 }));
+    expect(text).toContain("The 5th has the same XIRR as the 26th, and ended level");
+    expect(text).not.toContain("0.00");
+    expect(text).not.toContain("₹0");
+  });
+
+  it("states the form as a fact, without saying whether to move", () => {
+    const text = compareDayCopy(best, dateAt(5, { xirr: 20.2 }));
+    expect(text).not.toMatch(/should|worth|recommend/i);
   });
 });
 
 describe("todayCopy", () => {
-  it("explains that 29–31 are not SIP dates", () => {
-    expect(todayCopy(30, dateAt(26, { xirr: 20.3 }), undefined)).toBe(
-      "Today is the 30th, which is not a SIP date. The named day is the 26th.",
+  const best = dateAt(26, { xirr: 20.3 });
+
+  it("says what the calendar is compared with on the 29th to the 31st", () => {
+    expect(todayCopy(30, best, undefined)).toBe(
+      "Today isn't a SIP date, so the calendar is compared with the 28th.",
     );
   });
 
-  it("says when today is the named day", () => {
-    const row = dateAt(22, { xirr: 20.3 });
-    expect(todayCopy(22, row, row)).toBe("Today is the named day, the 22nd.");
+  it("says when today is the best date", () => {
+    expect(todayCopy(26, best, best)).toBe("Today, the 26th, is this fund's best SIP date.");
   });
 
-  it("places today against the named day without repeating the rupee sentence", () => {
-    const namedRow = dateAt(26, { xirr: 20.3 });
-    const todayRow = dateAt(5, { xirr: 20.2 });
-    expect(todayCopy(5, namedRow, todayRow)).toBe("Today is the 5th, 0.10 pp below the 26th.");
+  it("places today against the best date", () => {
+    expect(todayCopy(5, best, dateAt(5, { xirr: 20.2 }))).toBe(
+      "Today, the 5th, has a 0.10 pp lower XIRR than the 26th.",
+    );
   });
 });
 
-describe("xirrExtremesLine", () => {
-  it("is silent when every date has the same XIRR", () => {
-    expect(xirrExtremesLine(fund(), named(12))).toBeNull();
-  });
-
-  it("names a different pair from the corpus extremes", () => {
+describe("xirrExtremes", () => {
+  it("reads the rate, not the final value, and gives a tie to the earlier date", () => {
     const dates = Array.from({ length: 28 }, (_, i) =>
       dateAt(i + 1, {
         corpus: i === 0 ? 2_000_000 : 1_000_000,
-        xirr: i + 1 === 26 ? 21 : i + 1 === 9 ? 19 : 20,
+        xirr: i + 1 === 26 || i + 1 === 27 ? 21 : i + 1 === 9 || i + 1 === 10 ? 19 : 20,
       }),
     );
-    const line = xirrExtremesLine(fund({ dates }), named(26, { xirr: 21 }));
-    expect(line).toBe("The highest and lowest XIRR were on the 26th and the 9th.");
-    expect(xirrExtremes(fund({ dates }), named(26, { xirr: 21 })).highest.d).toBe(26);
+    const { highest, lowest } = xirrExtremes(fund({ dates }), answerOn(26));
+    expect([highest.d, lowest.d]).toEqual([26, 9]);
   });
 });
 
-describe("mattersGlance, share, sticky", () => {
-  it("says a missed instalment is the larger cost when that is true", () => {
-    expect(mattersGlance(80_000, 12_000)).toBe(
-      "Missing one instalment costs more than picking this date over a typical one.",
+describe("shareCopy", () => {
+  it("carries the date, the label and the gap, and says it isn't advice", () => {
+    expect(shareCopy(fund({ name: "Kotak Mid Cap Fund - Direct Plan - Growth" }), answerOn(26))).toBe(
+      "Kotak Mid Cap Fund - Direct Plan - Growth: best SIP date is the 26th (date barely matters, 0.11 pp between best and worst). Not advice.",
     );
-  });
-
-  it("writes a share line that is not advice", () => {
-    const text = shareCopy(fund({ name: "Kotak Mid Cap Fund - Direct Plan - Growth" }), named(26));
-    expect(text).toBe(
-      "Kotak Mid Cap Fund - Direct Plan - Growth: the 26th, noise, 0.11 pp range. Not advice.",
-    );
-  });
-
-  it("packs the sticky summary", () => {
-    expect(stickyCopy(fund(), named(26))).toBe("The 26th · Noise · 0.11 pp range");
-  });
-
-  it("keeps each decision-aid line under 80 characters", () => {
-    const answer = named(26);
-    const namedRow = dateAt(26, { xirr: 20.3, corpus: 1_050_000 });
-    const other = dateAt(5, { xirr: 20.2, corpus: 1_038_000 });
-    const lines = [
-      verdictLabel("noise"),
-      verdictLabel("marginal"),
-      verdictLabel("meaningful"),
-      compareDayCopy(namedRow, namedRow),
-      compareDayCopy(namedRow, other),
-      todayCopy(30, namedRow, undefined),
-      todayCopy(26, namedRow, namedRow),
-      todayCopy(5, namedRow, other),
-      xirrExtremesLine(
-        fund({
-          dates: Array.from({ length: 28 }, (_, i) =>
-            dateAt(i + 1, { xirr: i + 1 === 26 ? 21 : i + 1 === 9 ? 19 : 20 }),
-          ),
-        }),
-        answer,
-      ),
-      mattersGlance(80_000, 12_000),
-      mattersGlance(10_000, 12_000),
-      shareCopy(fund({ name: "A Fund - Direct Plan - Growth" }), answer),
-      stickyCopy(fund(), answer),
-      paperworkCopy(5, 26, "noise"),
-      paperworkCopy(5, 26, "marginal"),
-      paperworkCopy(5, 26, "meaningful"),
-      namedDayShiftCopy(24, 26),
-    ];
-    for (const line of lines) {
-      if (line === null) continue;
-      expect(line.length, line).toBeLessThanOrEqual(80);
-    }
-  });
-});
-
-describe("paperworkCopy", () => {
-  it("stays quiet until the reader names a different SIP day", () => {
-    expect(paperworkCopy(null, 26, "noise")).toBeNull();
-    expect(paperworkCopy(26, 26, "noise")).toBeNull();
-  });
-
-  it("puts AMC paperwork next to the verdict, without saying to move", () => {
-    expect(paperworkCopy(5, 26, "noise")).toBe(
-      "Changing a SIP date at the AMC is a form. This fund called that spread noise.",
-    );
-    expect(paperworkCopy(5, 26, "noise")).not.toMatch(/should|worth|recommend/i);
   });
 });
 
 describe("namedDayShiftCopy", () => {
-  it("names the previous pick and not a quarter", () => {
-    expect(namedDayShiftCopy(24, 26)).toBe("When you last opened this page, it named the 24th.");
+  it("names the date the last visit showed, and stays quiet when nothing moved", () => {
+    expect(namedDayShiftCopy(24, 26)).toBe("When you last visited, this was the 24th.");
     expect(namedDayShiftCopy(26, 26)).toBeNull();
   });
 });

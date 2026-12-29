@@ -57,6 +57,32 @@
 }
 
 /*
+ * The two characters Caprasimo doesn't have and this page prints beside its numerals: ₹ and the
+ * real minus. Google's unicode-range claims them for it, and the files hold no glyph, so each
+ * device drew them in whatever system face it had. They come from Figtree at its heavy end, which
+ * is the nearest match in weight. Last, because the last matching range in a family wins.
+ */
+@font-face {
+  font-family: "Caprasimo";
+  src: url("/fonts/v2/figtree-variable-latin-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+  font-variation-settings: "wght" 800;
+  unicode-range: U+20B9;
+}
+
+@font-face {
+  font-family: "Caprasimo";
+  src: url("/fonts/v2/figtree-variable-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+  font-variation-settings: "wght" 800;
+  unicode-range: U+2212;
+}
+
+/*
  * Metric-matched fallbacks, so the two renderings occupy the same box. Measured against
  * Arial in a real browser rather than taken from a table: both families report a zero line
  * gap, Figtree's average advance lands within 0.3% of Arial's, and Caprasimo — a fat display
@@ -376,6 +402,18 @@
     letter-spacing: -0.015em;
   }
 
+  /* The browser's own clear button is a blue cross in every theme. Same button, the page's ink. */
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-left: 0.5rem;
+    cursor: pointer;
+    background-color: var(--mute-text);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 3l10 10M13 3L3 13' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
   ::selection {
     background-color: color-mix(in srgb, var(--marigold) 30%, transparent);
   }
@@ -389,47 +427,42 @@
 }
 
 /*
- * The fund page's grid, in one place because it is the whole of the "rethink the fund page"
- * brief (Tithi Prototype.dc.html). One DOM at every width: below 2xl a single column in
- * reading order — name, answer, calendar, curve, confidence, what matters — and from 2xl the
- * four-column dashboard, where the calendar and "what matters" each span both rows and the
- * answer sits under the fund's name.
+ * The fund page's grid. One DOM in reading order (name, answer, calendar, then the three sections)
+ * and three arrangements of it: a column on a phone, the answer beside the calendar from 768px, and
+ * the four-column dashboard from 1536px, where every section is open at once.
  *
- * Named areas rather than `contents` wrappers and `order-*`: the wide arrangement is not a
- * reordering of the column one, so expressing it as one is how the previous layout ended up
- * with a wrapper per pair. Areas say the shape directly, and the prerendered markup is the
- * same markup at every width, so nothing jumps on hydration.
- *
- * One deviation from the prototype, and it is load-bearing. There the curve and confidence
- * cards occupy row 1 and row 2 of the third column, which ties row 1's height to the curve
- * card — so the fund's name, 73px of it, reserves the 263px the chart needs and the answer
- * card below starts a quarter of the way down the screen. With real copy rather than the
- * mock's placeholders that put 1920x960 eighty pixels over one screen. Stacking the two in a
- * single spanning column instead leaves the rendering all but identical, and lets the answer
- * sit directly under the name it belongs to.
+ * Named areas rather than `order-*`: the prerendered markup is the same at every width, so
+ * nothing jumps on hydration. On the dashboard the answer sits under the fund's name in the first
+ * column and the rest span both rows, so no other card's height can push the answer down.
  */
 .fund-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "name" "hero" "cal" "aside" "matters";
-  row-gap: 1.25rem;
+  grid-template-areas: "name" "hero" "cal" "more";
+  align-items: start;
+  gap: 1.25rem;
 }
 
 @media (min-width: 48rem) {
   .fund-grid {
-    row-gap: 1.75rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "name name"
+      "hero cal"
+      "more more";
+    column-gap: 2rem;
+    row-gap: 1.5rem;
   }
 }
 
 @media (min-width: 96rem) {
   .fund-grid {
-    grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr) minmax(0, 0.95fr) minmax(0, 0.9fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
-      "name cal aside matters"
-      "hero cal aside matters";
-    align-items: start;
-    column-gap: 2.25rem;
+      "name cal aside confidence"
+      "hero cal aside confidence";
+    column-gap: 2rem;
     row-gap: 1rem;
   }
 }

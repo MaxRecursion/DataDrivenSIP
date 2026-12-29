@@ -1,13 +1,13 @@
 /**
  * The one door ApexCharts comes through.
  *
- * Apex is about 250 KB gzipped, more than the rest of the app put together, so it is only ever
+ * Apex is more JavaScript than the rest of the app put together, so it is only ever
  * reached by a dynamic `import()` inside an effect. Every chart file that uses this one is
  * itself lazy, and lives inside a disclosure section that Radix doesn't render until a reader
  * opens it — so a page nobody opens a section on never downloads a byte of it. `.size-limit.cjs`'s
  * "Initial JavaScript" check is what fails the build if that ever stops being true.
  *
- * `apexcharts/core` plus only the two chart types used here, rather than the batteries-included
+ * `apexcharts/core` plus only the one chart type used here, rather than the batteries-included
  * default export: measured smaller, and nothing here needs Apex's legend, toolbar or exports.
  *
  * Motion: every animation Apex offers is off. Its default entrance draws paths by animating
@@ -28,11 +28,7 @@ let loading: Promise<ApexClass> | null = null;
 
 /** Loaded once per page, shared by every chart on it. */
 function loadApex(): Promise<ApexClass> {
-  loading ??= Promise.all([
-    import("apexcharts/core"),
-    import("apexcharts/bar"),
-    import("apexcharts/radialBar"),
-  ]).then(([core]) => (core as unknown as { default?: ApexClass }).default ?? (core as unknown as ApexClass));
+  loading ??= Promise.all([import("apexcharts/core"), import("apexcharts/bar")]).then(([core]) => (core as unknown as { default?: ApexClass }).default ?? (core as unknown as ApexClass));
   return loading;
 }
 
@@ -43,28 +39,20 @@ function loadApex(): Promise<ApexClass> {
  * theme) that takes a light-or-dark word instead of a colour.
  */
 export type Palette = {
-  teal: string;
   marigold: string;
-  loss: string;
   line: string;
   mute: string;
-  ink: string;
-  raised: string;
   scheme: "light" | "dark";
 };
 
 function palette(): Palette {
   const style = getComputedStyle(document.documentElement);
-  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+  const read = (name: string) => style.getPropertyValue(name).trim();
   return {
+    marigold: read("--marigold"),
+    line: read("--line"),
+    mute: read("--mute-text"),
     scheme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-    teal: read("--teal", "#0e7c7b"),
-    marigold: read("--marigold", "#f2a71b"),
-    loss: read("--loss", "#d93025"),
-    line: read("--line", "#d6dbe4"),
-    mute: read("--mute-text", "#626b80"),
-    ink: read("--ink", "#17203a"),
-    raised: read("--raised", "#ffffff"),
   };
 }
 
@@ -75,7 +63,7 @@ function withBase(options: ApexOptions, height: number): ApexOptions {
     chart: {
       ...options.chart,
       height,
-      fontFamily: "Satoshi, system-ui, sans-serif",
+      fontFamily: "Figtree, system-ui, sans-serif",
       animations: { enabled: false },
       toolbar: { show: false },
       zoom: { enabled: false },

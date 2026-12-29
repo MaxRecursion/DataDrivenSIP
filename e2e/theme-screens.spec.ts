@@ -32,7 +32,7 @@ for (const palette of PALETTES) {
 
       await page.goto("/f/119775");
       await expect(page.locator("#answer-heading")).toBeVisible();
-      for (const name of [/The full curve/, /How confident is this/, /What actually matters/]) {
+      for (const name of [/XIRR by date/, /How confident is this/, /What a missed instalment costs/]) {
         await page.getByRole("button", { name }).click();
       }
       await expect(page.locator("[data-spread-chart] canvas")).toHaveCount(1);

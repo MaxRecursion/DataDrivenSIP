@@ -38,6 +38,11 @@ describe("the directory", () => {
     expect(groups[1]?.funds.map((fund) => fund.name)).toEqual(["Alpha Fund", "Zeta Fund"]);
   });
 
+  it("prints names without the plan every fund here shares", () => {
+    const groups = buildDirectory([row(1, "Alpha Fund - Direct Plan - Growth", "A AMC", "Equity")]);
+    expect(groups[0]?.funds[0]?.label).toBe("Alpha Fund");
+  });
+
   it("is never ordered by a metric, so it cannot become a second ranked list", () => {
     // CLAUDE.md allows exactly one ranked list in this project, the trending five. The index
     // rows carry a verdict and a spread; the directory must ignore both, and must not be

@@ -1,5 +1,5 @@
 /**
- * One fund: the SIP day with the highest full-history XIRR, and the sentences that say how
+ * One fund: the SIP date with the highest full-history XIRR, and the sentences that say how
  * much choosing it is actually worth.
  *
  * Everything visible is derived during render from one input — the artifact the pipeline
@@ -17,33 +17,29 @@ import { useNavigationType, useParams } from "react-router";
 import type { FundArtifact } from "../../shared/artifacts";
 import { ANSWER_HEADING_ID, AnswerBlock } from "../components/answer-block";
 import { CopyAnswer } from "../components/copy-answer";
-import { GlanceStrip } from "../components/glance-strip";
-import { HeroGrid } from "../components/hero-grid";
-import { SipDaySelect } from "../components/sip-day-select";
-import { StickyAnswer } from "../components/sticky-answer";
-import { TodayLine } from "../components/today-line";
 /**
  * Imported eagerly, against §6.5's "lazy chunk", on a measurement: the sections come to 1.79 kB
  * gzipped, not the ~7 kB the budget assumed. Lazy-loading them put a Suspense boundary into the
  * prerendered tree, so every build shipped a fallback and hydration answered with React #419.
- * Paying 1.79 kB buys that error away and puts the three headings in the cold HTML. uPlot, which
- * is the 24 kB that actually justified a chunk, stays lazy inside — and its boundary is only
- * created when a reader opens the section, long after hydration.
+ * Paying 1.79 kB buys that error away and puts the three headings in the cold HTML. The charts,
+ * which are what actually justified a chunk, stay lazy inside.
  */
-import { ConfidenceNotes, ConfidenceSection, CurveSection, MattersSection } from "../components/disclosures";
+import { ConfidenceSection, CurveSection, MattersSection } from "../components/disclosures";
+import { HeroGrid } from "../components/hero-grid";
+import { Message } from "../components/message";
+import { StickyAnswer } from "../components/sticky-answer";
 import { pickAnswer } from "../lib/answer";
-import { compareDayCopy, namedDayShiftCopy, paperworkCopy, stickyCopy } from "../lib/compare";
-import { disclosureCopy } from "../lib/disclosure";
-import { heatSpanPp } from "../lib/heat";
-import { reasonTiles } from "../lib/reasons";
-import { readSipDay, rememberFund, takeNamedDayShift, writeSipDay } from "../lib/memory";
-import { useReveal } from "../lib/use-reveal";
-import { useWide } from "../lib/use-wide";
+import { namedDayShiftCopy } from "../lib/compare";
 import { answerCopy } from "../lib/copy";
 import { loadFund, peekFund, peekIndex } from "../lib/data";
+import { disclosureCopy } from "../lib/disclosure";
 import { setHead, setNotFoundHead } from "../lib/head";
+import { readSipDay, rememberFund, takeNamedDayShift, writeSipDay } from "../lib/memory";
+import { reasonTiles } from "../lib/reasons";
 import { fundDescription, fundTitle, sharedNames } from "../lib/seo";
 import { fundPath } from "../lib/url";
+import { useReveal } from "../lib/use-reveal";
+import { useWide } from "../lib/use-wide";
 import { usePublishNavDate } from "./layout";
 
 type State =
@@ -76,10 +72,11 @@ export function FundPage() {
     setState(initialState(code));
   }
 
+  const loading = state.status === "loading";
   useEffect(() => {
     const parsed = codeOf(code);
     // Seeded funds are already the final answer; nothing to fetch.
-    if (parsed === null || peekFund(parsed)) return;
+    if (!loading || parsed === null) return;
 
     let current = true;
     void loadFund(parsed).then((result) => {
@@ -90,7 +87,7 @@ export function FundPage() {
     return () => {
       current = false;
     };
-  }, [code]);
+  }, [code, loading]);
 
   useEffect(() => {
     if (state.status === "not-covered") setNotFoundHead();
@@ -156,7 +153,7 @@ export function FundPage() {
 
   /**
    * On a large screen every section is held open, so the four-column dashboard shows the whole
-   * answer without a scroll. Known only after mount; the columns themselves are CSS and are in
+   * page without a scroll. Known only after mount; the columns themselves are CSS and are in
    * place from the first paint. Called here, before the early returns, because it is a hook.
    */
   const wide = useWide();
@@ -175,8 +172,6 @@ export function FundPage() {
       name: state.fund.name,
       house: state.fund.house,
       category: state.fund.category,
-      verdict: state.fund.verdict,
-      spreadPp: state.fund.spreadPp,
     });
     setShiftFrom(takeNamedDayShift(state.fund.code, pickAnswer(state.fund).date));
   }, [state]);
@@ -187,86 +182,60 @@ export function FundPage() {
   };
 
   if (state.status === "loading") {
-    // The window comes from the URL, not the fund, so the grid is already correct and already
-    // the right size: when the data lands, the figures and the ring appear (PLAN.md §6.6).
+    // The shapes that are coming, in the grid they are coming in, so nothing drops when a fund
+    // chosen from search arrives (D13: CLS 0).
     return (
-      <section aria-busy="true" className="flex max-w-[47.5rem] flex-col gap-5">
-        {/*
-         * Reserved rather than absent. The ready state puts the fund's name, house and category
-         * above the answer, so leaving the space out drops everything beneath it the instant the
-         * JSON arrives — which is the one path that reaches this branch, a fund chosen from
-         * search rather than a seeded deep link (D13: CLS 0).
-         */}
-        <div className="h-[5.25rem] rounded-3xl bg-raised opacity-60" />
-        <div className="h-[23.75rem] rounded-[2.25rem] bg-raised opacity-60" />
-        {/*
-         * The skeleton is decoration, so without this the page is silent for the whole fetch —
-         * aria-busy with nothing to describe.
-         */}
+      <section aria-busy="true" className="fund-grid">
+        <div className="h-[3.75rem] rounded-xl bg-raised [grid-area:name]" />
+        <div className="h-[34rem] rounded-3xl bg-raised [grid-area:hero]" />
+        <div className="h-[34rem] rounded-3xl bg-raised [grid-area:cal]" />
+        {/* The shapes are decoration, so without this the page is silent for the whole fetch. */}
         <p className="sr-only">Loading this fund’s answer.</p>
       </section>
     );
   }
 
-  // The layout's own h1 is the home page's question, so each of these is the page heading.
   if (state.status === "not-covered") {
     return (
-      <section className="max-w-[65ch]">
-        <h1 className="font-display text-[1.875rem]">This fund isn’t covered</h1>
-        <p className="mt-3 text-mute-text">
-          The planner covers Direct plans with a growth option that have at least 37 months of
-          published NAVs. Try searching for the fund by name.
-        </p>
-      </section>
+      <Message title="This fund isn’t covered" action={{ label: "Browse all funds", to: "/funds" }}>
+        Tithi covers Direct plans with the growth option that have at least 37 months of NAVs.
+      </Message>
     );
   }
 
   if (state.status === "unavailable") {
     return (
-      <section className="max-w-[65ch]">
-        <h1 className="font-display text-[1.875rem]">Couldn’t load this fund</h1>
-        <p className="mt-3 text-mute-text">The data didn’t come back. Check your connection and try again.</p>
-      </section>
+      <Message
+        title="Couldn’t load this fund"
+        action={{ label: "Try again", onClick: () => setState({ status: "loading" }) }}
+      >
+        Check your connection and try again.
+      </Message>
     );
   }
 
   /**
-   * `pickAnswer` throws when the window and the artifact share no date, and that is left to
-   * throw: every artifact carries all 28, the pipeline validates that before publishing, and the
-   * prerender renders every fund page at build time — so the only way to reach it is with an
-   * artifact that would have failed the build first, loudly, which is where it should fail.
+   * `pickAnswer` throws on an artifact with no dates, and that is left to throw: every artifact
+   * carries all 28, the pipeline validates that before publishing, and the prerender renders every
+   * fund page at build time, so it would fail the build first, which is where it should fail.
    */
   const answer = pickAnswer(state.fund);
   const copy = answerCopy(state.fund, answer);
-  // One map of the figures the calendar prints and shades. The shading is relative to today's
-  // date, which is a clock read, so the grid resolves it after mount and derives the heat there;
-  // computing it here would bake the build machine's date into 994 prerendered pages.
-  const values = new Map(state.fund.dates.map((row) => [row.d, row.xirr]));
-  const corpora = new Map(state.fund.dates.map((row) => [row.d, row.corpus]));
-  const spanPp = heatSpanPp(values);
-  const disclosure = disclosureCopy(state.fund, answer);
-  const compareRow = compareDay === null ? undefined : state.fund.dates.find((row) => row.d === compareDay);
-  const compareText = compareRow ? compareDayCopy(answer.result, compareRow) : undefined;
-  const paperwork = paperworkCopy(compareDay, answer.date, state.fund.verdict);
-  const shiftText = shiftFrom === null ? null : namedDayShiftCopy(shiftFrom, answer.date);
-  const reasons = reasonTiles(state.fund, answer, copy);
+  const sections = {
+    fund: state.fund,
+    answer,
+    copy: disclosureCopy(state.fund, answer),
+    open: wide,
+  };
 
-  /*
-   * One DOM for every width; `.fund-grid` in index.css holds both arrangements as named areas.
-   * The copy control moves between two homes rather than being rendered twice: in a reading
-   * column it closes the answer card, and on the wide dashboard, where that card is one narrow
-   * column, it joins the calendar's own card instead.
-   */
-  const sections = { fund: state.fund, answer, copy: disclosure, open: wide };
-  const copyControl = <CopyAnswer fund={state.fund} answer={answer} />;
+  // One DOM for every width; `.fund-grid` in index.css holds the arrangements as named areas.
   return (
-    <section className="fund-grid pb-16 2xl:pb-0">
+    <section className="fund-grid">
       <div className="[grid-area:name]">
-        <h1 className="font-display text-2xl leading-[1.15] text-balance 2xl:text-[1.375rem]">
-          {state.fund.name}
-        </h1>
-        <p className="mt-1.5 text-[0.9375rem] text-mute-text">{state.fund.house}</p>
-        <p className="text-[0.8125rem] text-mute-text">{state.fund.category}</p>
+        <h1 className="text-2xl text-balance">{state.fund.name}</h1>
+        <p className="mt-1 text-sm text-mute-text">
+          {state.fund.house}, {state.fund.category}
+        </p>
       </div>
 
       <div className="[grid-area:hero]">
@@ -274,64 +243,35 @@ export function FundPage() {
           copy={copy}
           answerDate={answer.date}
           verdict={state.fund.verdict}
-          reasons={reasons}
+          reasons={reasonTiles(state.fund, answer, copy)}
+          shift={shiftFrom === null ? null : namedDayShiftCopy(shiftFrom, answer.date)}
           reveal={reveal}
-          copyControl={wide ? undefined : copyControl}
+          action={<CopyAnswer fund={state.fund} answer={answer} />}
         />
-        {shiftText ? (
-          <p data-named-shift className="mt-3 text-sm leading-relaxed text-mute-text 2xl:hidden">
-            {shiftText}
-          </p>
-        ) : null}
       </div>
 
       <div className="[grid-area:cal]">
         <HeroGrid
-          answer={answer.date}
-          values={values}
-          corpora={corpora}
-          spanPp={spanPp}
-          selected={compareDay}
-          onSelectDay={pickCompareDay}
+          fund={state.fund}
+          answer={answer}
+          compared={compareDay}
+          onCompare={pickCompareDay}
           reveal={reveal}
         />
-        <GlanceStrip fund={state.fund} />
+      </div>
 
-        {/* The reader's own date, and everything that follows from it, in one card. */}
-        <div className="mt-4 flex max-w-[32.5rem] flex-col gap-2.5 rounded-[1.75rem] bg-raised px-[1.125rem] py-4 2xl:mt-2.5 2xl:max-w-none 2xl:gap-2 2xl:py-3">
-          <SipDaySelect value={compareDay} onChange={pickCompareDay} />
-          <TodayLine named={answer.result} dates={state.fund.dates} />
-          {wide ? copyControl : null}
-          {compareText ? (
-            <p data-compare-copy className="text-[0.9375rem] leading-[1.5]">
-              {compareText}
-            </p>
-          ) : null}
-          {paperwork ? (
-            <p data-paperwork className="text-[0.8125rem] leading-[1.5] text-mute-text">
-              {paperwork}
-            </p>
-          ) : null}
+      {/* Ruled rows of one list, until the dashboard drops the wrapper and places each itself. */}
+      <div className="[grid-area:more] 2xl:contents">
+        <div className="2xl:flex 2xl:flex-col 2xl:gap-4 2xl:[grid-area:aside]">
+          <CurveSection {...sections} />
+          <MattersSection {...sections} />
+        </div>
+        <div className="2xl:[grid-area:confidence]">
+          <ConfidenceSection {...sections} />
         </div>
       </div>
 
-      {/* One column on the dashboard, two stacked rows everywhere else — see .fund-grid. */}
-      <div className="flex flex-col gap-5 [grid-area:aside] md:gap-7 2xl:gap-4">
-        <CurveSection {...sections} />
-        <ConfidenceSection {...sections} />
-      </div>
-
-      <div className="flex flex-col gap-4 [grid-area:matters] 2xl:gap-4">
-        {/*
-         * On the wide dashboard the answer card's caveats and the confidence section's notes
-         * leave their cards for one block of their own above this column, so the third column
-         * isn't the one that decides whether the page fits. Below 2xl both stay where they were.
-         */}
-        <ConfidenceNotes copy={sections.copy} caveats={copy.caveats} />
-        <MattersSection {...sections} />
-      </div>
-
-      <StickyAnswer text={stickyCopy(state.fund, answer)} />
+      <StickyAnswer date={answer.date} label={copy.label} />
     </section>
   );
 }

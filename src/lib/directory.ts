@@ -14,24 +14,25 @@
  * Pure: no I/O, no clock, no randomness.
  */
 import type { IndexRow } from "../../shared/artifacts";
-import { sharedNames } from "./seo";
+import { displayName, sharedNames } from "./seo";
 
 export type DirectoryGroup = {
   /** The category as the pipeline publishes it, e.g. "Equity Scheme - Value Fund". */
   category: string;
   /** A stable id for the in-page anchor, from the category alone. */
   slug: string;
-  funds: ReadonlyArray<{
-    code: number;
-    name: string;
-    house: string;
-    /**
-     * Set when another covered fund publishes under this same name, which AMFI does for a few
-     * schemes. Two identical rows a reader can't tell apart is the same problem two identical
-     * page titles are, and it has the same answer: say which scheme it is.
-     */
-    ambiguous: boolean;
-  }>;
+  funds: readonly DirectoryFund[];
+};
+
+export type DirectoryFund = {
+  code: number;
+  /** The name as published, which is what the list is sorted by. */
+  name: string;
+  /**
+   * What the page prints: the name without "- Direct Plan - Growth", which every fund here ends
+   * in, and with the scheme code when another fund shares the name.
+   */
+  label: string;
 };
 
 /**
@@ -57,13 +58,13 @@ export function categorySlug(category: string): string {
  * kind of churn that makes a diff unreviewable and a `lastmod` a lie.
  */
 export function buildDirectory(rows: readonly IndexRow[]): DirectoryGroup[] {
-  const byCategory = new Map<string, Array<{ code: number; name: string; house: string; ambiguous: boolean }>>();
+  const byCategory = new Map<string, DirectoryFund[]>();
   const shared = sharedNames(rows);
 
-  for (const [code, name, house, category] of rows) {
+  for (const [code, name, , category] of rows) {
     const key = category || "Uncategorised";
     const funds = byCategory.get(key) ?? [];
-    funds.push({ code, name, house, ambiguous: shared.has(name) });
+    funds.push({ code, name, label: displayName({ code, name }, shared.has(name)) });
     byCategory.set(key, funds);
   }
 
@@ -83,16 +84,7 @@ export function directoryCount(groups: readonly DirectoryGroup[]): number {
   return groups.reduce((total, group) => total + group.funds.length, 0);
 }
 
-/**
- * Every fund as the page lists it, in order, under the name the page prints — the scheme code
- * appended where AMFI shares the name. The structured data is built from this so that it
- * describes the page a reader sees, not the index file behind it.
- */
+/** Every fund in page order under the name the page prints, for the structured data. */
 export function directoryListing(groups: readonly DirectoryGroup[]): Array<{ code: number; name: string }> {
-  return groups.flatMap((group) =>
-    group.funds.map((fund) => ({
-      code: fund.code,
-      name: fund.ambiguous ? `${fund.name} (scheme ${fund.code})` : fund.name,
-    })),
-  );
+  return groups.flatMap((group) => group.funds.map((fund) => ({ code: fund.code, name: fund.label })));
 }

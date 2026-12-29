@@ -1,6 +1,6 @@
 /**
- * How many rolling 3-year stretches each date of the month led outright, with the named day
- * marked. The day is named on its whole-history return, not on leading, so the tallest column
+ * How many rolling 3-year stretches each date of the month led outright, with the best date
+ * marked. That date is picked on its whole-history return, not on leading, so the tallest column
  * is often a different date — and that disagreement is the honest thing to show, not hide.
  *
  * One fund's 28 dates, never a comparison between funds. Not drawn for a fund too young to have
@@ -16,7 +16,7 @@ import { useWide } from "../../lib/use-wide";
 import { ApexChart, type Palette } from "./apex";
 
 const HEIGHT = 190;
-const WIDE_HEIGHT = 112;
+const WIDE_HEIGHT = 128;
 /** Labels only where a reader can find their place, as the full-curve chart does. */
 const LABELLED = new Set([1, 7, 14, 21, 28]);
 
@@ -37,14 +37,14 @@ export default function StretchesLed({ fund, answer }: Props) {
     xaxis: {
       categories: series.dates.map(String),
       labels: {
-        style: { colors: palette.mute, fontSize: "0.625rem" },
+        style: { colors: palette.mute, fontSize: "0.75rem" },
         formatter: (value: string) => (LABELLED.has(Number(value)) ? value : ""),
         rotate: 0,
       },
       axisBorder: { show: false },
       axisTicks: { show: false },
     },
-    yaxis: { labels: { style: { colors: palette.mute, fontSize: "0.625rem" } }, forceNiceScale: true },
+    yaxis: { labels: { style: { colors: palette.mute, fontSize: "0.75rem" } }, forceNiceScale: true },
     grid: { borderColor: palette.line, strokeDashArray: 3 },
     legend: { show: false },
     tooltip: {
@@ -57,21 +57,19 @@ export default function StretchesLed({ fund, answer }: Props) {
 
   const most = Math.max(...series.led);
   return (
-    <figure data-chart="stretches-led" className="m-0 mb-4">
+    <figure data-chart="stretches-led" className="m-0">
+      <figcaption className="text-sm">3-year stretches each date led, with the {ordinal(answer.date)} marked</figcaption>
       <ApexChart
         height={height}
         version={`${fund.code}:${answer.date}:${series.led.join(",")}`}
         themeKey={themeKey}
         build={build}
       />
-      <figcaption className="text-xs text-mute-text">
-        Rolling 3-year stretches each date led, the {ordinal(answer.date)} marked
-      </figcaption>
       <ul className="sr-only">
         {series.dates.map((date, index) => (
           <li key={date} data-led-date={date}>
             {ordinal(date)}: led {series.led[index]}
-            {index === series.highlight ? ", the named day" : ""}
+            {index === series.highlight ? ", the best date" : ""}
             {series.led[index] === most ? ", the most of any date" : ""}
           </li>
         ))}

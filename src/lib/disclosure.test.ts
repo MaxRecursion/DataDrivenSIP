@@ -73,86 +73,79 @@ const realCopy = (code: number) => {
 
 describe("the chart caption", () => {
   it("states what the zoomed axis is zoomed into, which is the chart's whole honesty", () => {
-    expect(copyFor().chartCaption).toContain("0.11 pp of XIRR");
-    expect(copyFor().chartCaption).toContain("zoomed");
+    expect(copyFor().chartCaption).toBe(
+      "The axis is zoomed in. The shortest and tallest bars are 0.11 pp of XIRR apart.",
+    );
   });
 });
 
 describe("the confidence section", () => {
   it("explains the stability scale before quoting a score against it", () => {
     const [stability] = copyFor({ stability: 0.72 }).confidence;
-    expect(stability).toContain("−1 to 1");
-    expect(stability).toContain("0.72");
-    expect(stability).toContain("did repeat");
+    expect(stability).toContain("A score of 1 means the order repeated, 0 means no pattern");
+    expect(stability).toContain("At 0.72, the order repeated.");
   });
 
   it("says out loud when the order reversed between the halves", () => {
     // 151713 scores −0.547. Calling that merely "not stable" would hide that the dates which
     // did well early did badly late, which is the sharpest evidence of noise the fund has.
     const [stability] = copyFor({ stability: -0.547 }).confidence;
-    expect(stability).toContain("reversed");
-    expect(stability).toContain("noise");
+    expect(stability).toContain("At −0.55, it reversed, which is what chance looks like.");
   });
 
   it("admits when stability could not be computed at all", () => {
-    expect(copyFor({ stability: null }).confidence[0]).toContain("can't be checked");
+    expect(copyFor({ stability: null }).confidence[0]).toContain("isn't enough variation");
   });
 
-  it("puts this fund's spread beside what is typical for its length, which is D21's whole ask", () => {
+  it("puts what is typical for this length of history beside the fund's own gap, which is D21's ask", () => {
     const line = copyFor({ spreadPp: 0.767, cohortSpreadPp: 0.478 }).confidence[1];
-    expect(line).toContain("0.77 pp");
-    expect(line).toContain("0.48 pp");
+    // The fund's own gap is on the answer card, so only the typical one is new here.
+    expect(line).toContain("typically have a gap of about 0.48 pp");
   });
 
   it("says plainly when a spread is wider than its length explains", () => {
     // The funds D21 exists for: the copy elsewhere must not explain these away.
     const line = copyFor({ spreadPp: 1.293, cohortSpreadPp: 0.342 }).confidence[1];
-    expect(line).toContain("wider than");
-    expect(line).toContain("doesn't account for all of it");
+    expect(line).toContain("This one's is wider, so length alone doesn't explain it.");
   });
 
   it("offers no comparison at all when the band is too thin to have one", () => {
     const line = copyFor({ cohortSpreadPp: null }).confidence[1];
-    expect(line).toContain("too few published funds");
-    expect(line).not.toContain("typical for a fund");
-  });
-
-  it("measures the answer's quartile share against the 25% chance would give it", () => {
-    const fund = fundWith({ dates: Array.from({ length: 28 }, (_, i) => dateAt(i + 1, { topQ: 0.6, meanPct: i === 11 ? 99 : 10 })) });
-    const line = disclosureCopy(fund, pickAnswer(fund), ).confidence[2];
-    expect(line).toContain("60.0%");
-    expect(line).toContain("25.0%");
+    expect(line).toContain("Too few funds have this much history");
+    expect(line).not.toContain("typically");
   });
 
   it("owns up when another date led more often than the one it named", () => {
-    // The pick is made on average rank, never on `w`, so these genuinely disagree — and §6.5
+    // The pick is made on XIRR, never on `w`, so these genuinely disagree — and §6.5
     // puts `w` in this very section, where a reader would catch the contradiction.
     const dates = Array.from({ length: 28 }, (_, i) =>
       dateAt(i + 1, { meanPct: i === 11 ? 99 : 50, w: i === 4 ? 40 : 1 }),
     );
     const fund = fundWith({ dates });
-    const line = disclosureCopy(fund, pickAnswer(fund), ).confidence[3];
+    const line = disclosureCopy(fund, pickAnswer(fund)).confidence[2];
 
     expect(line).toContain("the 5th led 40");
-    expect(line).toContain("not the same as the one that led most often");
+    expect(line).toContain("isn't always the one that led most often");
   });
 
-  it("reports the two measures disagreeing, since that is evidence about the fund", () => {
-    const lines = copyFor({ metricsAgree: false }).confidence;
-    expect(lines.some((line) => line.includes("disagree"))).toBe(true);
+  it("reports the two measures disagreeing, unless the answer card has already said it", () => {
+    const said = (over: Partial<FundArtifact>) =>
+      copyFor({ metricsAgree: false, ...over }).confidence.some((line) => line.includes("another sign the gap is chance"));
+    expect(said({ verdict: "noise" })).toBe(true);
+    expect(said({ verdict: "marginal" })).toBe(false);
   });
 
   it("distinguishes a short history from a cut one when confidence is reduced", () => {
     const short = copyFor({ confidence: "reduced", instalments: 40 }).confidence;
-    expect(short.at(-1)).toContain("40 months of history leaves too few");
+    expect(short.at(-1)).toContain("40 months leaves too few");
 
     const cut = copyFor({ confidence: "reduced", trimmedFrom: "2013-04-22" }).confidence;
-    expect(cut.at(-1)).toContain("cut at 22 April 2013");
-    expect(cut.at(-1)).toContain("not on the fund's whole life");
+    expect(cut.at(-1)).toContain("part of the history is missing");
+    expect(cut.at(-1)).toContain("cover only what is left");
   });
 });
 
-describe("what actually matters", () => {
+describe("what a missed instalment costs", () => {
   it("prices the date in rupees, against a typical date of the month", () => {
     const dates = Array.from({ length: 28 }, (_, i) =>
       dateAt(i + 1, { xirr: i === 11 ? 13 : 12, corpus: i === 11 ? 1_000_630 : 1_000_000 }),
@@ -160,8 +153,8 @@ describe("what actually matters", () => {
     const fund = fundWith({ dates });
     const [edge] = disclosureCopy(fund, pickAnswer(fund)).matters;
 
-    expect(edge).toContain("₹630");
-    expect(edge).toContain("₹16.4 lakh invested");
+    expect(edge).toContain("ended about ₹630 above a typical date");
+    expect(edge).toContain("₹16.4 lakh in all");
   });
 
   it("says so rather than inventing a gain when the named date ended with less", () => {
@@ -174,8 +167,7 @@ describe("what actually matters", () => {
     const fund = fundWith({ dates });
     const [edge] = disclosureCopy(fund, pickAnswer(fund)).matters;
 
-    expect(edge).toContain("less");
-    expect(edge).toContain("a rate and a rupee total can disagree");
+    expect(edge).toContain("ended ₹1,000 below a typical date, despite its higher XIRR");
   });
 
   it("never lets the average instalment stand without its range", () => {
@@ -187,18 +179,11 @@ describe("what actually matters", () => {
     expect(missed).toContain("not a promise");
   });
 
-  it("compares this fund's own two numbers instead of asserting a universal rule", () => {
-    // D7: "one bounced instalment costs more than the entire date spread" is not safe asserted
-    // universally, so the page checks it here and reports what it finds.
-    expect(copyFor().matters[2]).toContain("costs more than the date does");
-  });
-
   it("closes on the one thing the arithmetic cannot know: whether the money is there", () => {
     // The page no longer asks when the reader is paid, so it cannot pick a date around it —
     // which makes saying so more important, not less.
     const timing = copyFor().matters.at(-1);
-    expect(timing).toContain("funded on whichever date you pick");
-    expect(timing).toContain("costs far more than any date here is worth");
+    expect(timing).toContain("the money is in your account on the date you pick");
   });
 });
 
@@ -222,13 +207,13 @@ describe("copy for real published funds", () => {
     const fund = published(151713);
     const copy = realCopy(151713);
     if (fund.stability !== null && fund.stability < 0) expect(copy.confidence[0]).toContain("reversed");
-    expect(copy.confidence.some((line) => line.includes("reduced confidence"))).toBe(fund.confidence === "reduced");
+    expect(copy.confidence.some((line) => line.includes("Confidence is reduced"))).toBe(fund.confidence === "reduced");
   });
 
   it("offers no typical spread for a fund whose cohort band is empty, states one otherwise (103490)", () => {
     const fund = published(103490);
     const line = realCopy(103490).confidence[1];
-    if (fund.cohortSpreadPp === null) expect(line).toContain("too few published funds");
+    if (fund.cohortSpreadPp === null) expect(line).toContain("Too few funds");
     else expect(line).toContain(formatPp(fund.cohortSpreadPp));
   });
 
@@ -254,7 +239,7 @@ describe("copy for real published funds", () => {
 });
 
 describe("mattersFigures", () => {
-  it("is the same pair of numbers the 'What actually matters' sentences print", () => {
+  it("is the same pair of numbers the sentences print", () => {
     const dates = Array.from({ length: 28 }, (_, i) =>
       dateAt(i + 1, { xirr: i === 11 ? 13 : 12, corpus: i === 11 ? 1_000_630 : 1_000_000 }),
     );
@@ -269,7 +254,7 @@ describe("mattersFigures", () => {
     expect(figures.invested).toBe(fund.instalments * 10_000);
   });
 
-  it("keeps a negative edge negative, so a chart can say 'less' instead of inventing a gain", () => {
+  it("keeps a negative edge negative, so a chart can show a shortfall instead of inventing a gain", () => {
     const dates = Array.from({ length: 28 }, (_, i) =>
       dateAt(i + 1, { xirr: i === 11 ? 13 : 12, corpus: i === 11 ? 999_000 : 1_000_000 }),
     );

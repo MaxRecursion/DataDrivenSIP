@@ -6,11 +6,13 @@
 import type { FundArtifact } from "../../shared/artifacts";
 
 /**
- * Stability runs −1 to 1; a gauge runs 0 to 100. The 0.60 verdict threshold lands at 80.
- * Null stays null, so a chart can say "not measurable" instead of drawing a confident zero.
+ * The stability score as the length of a bar, 0 to 100, so 0.62 fills 62% and the 0.60 threshold
+ * sits at 60. A negative score draws no bar at all: the order reversed, and none of it repeated.
+ * Mapping −1..1 onto the bar instead drew a score of 0.10, which is next to nothing, as more than
+ * half full. Null stays null, so a chart can say "not measurable" instead of a confident zero.
  */
 export function stabilityPercent(stability: number | null): number | null {
-  return stability === null ? null : ((stability + 1) / 2) * 100;
+  return stability === null ? null : Math.max(0, stability) * 100;
 }
 
 /** A 0-to-1 share as a percentage, null when there were no stretches to take a share of. */
@@ -20,7 +22,7 @@ export function sharePercent(share: number | null): number | null {
 
 /**
  * How many rolling stretches each date led outright (`w`), in date order, plus the position
- * of the named day so the chart can mark it. Null for a fund with no rolling windows, where
+ * of the best date so the chart can mark it. Null for a fund with no rolling windows, where
  * every count would be a meaningless zero.
  */
 export function ledSeries(

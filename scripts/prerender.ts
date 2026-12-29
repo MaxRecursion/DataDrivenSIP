@@ -255,8 +255,8 @@ async function main(): Promise<void> {
    * file for — unknown fund codes included, now that vercel.json no longer rewrites `/f/:code` to
    * the home page. That rewrite answered every made-up fund URL with a 200 and the home page's
    * canonical: a soft 404 for crawlers that don't run the script, and the home page's title in any
-   * preview. It is built from the fund route with no code, which is the app's own "isn't covered"
-   * state, so a reader who lands here still gets the search box. It is built for `/404`, so at any
+   * preview. It is the app's own not-found route (src/routes/not-found.tsx), so a reader who lands
+   * here still gets the search box and a link to every fund. It is built for `/404`, so at any
    * other path main.tsx renders it fresh rather than hydrating, and the route then says the same
    * thing for whatever URL was asked for. It is not in the sitemap.
    *

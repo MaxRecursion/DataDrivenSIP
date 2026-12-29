@@ -1,110 +1,91 @@
 /**
- * The results list, loaded on demand (spec §6.1, PLAN.md §9). cmdk renders and labels the
- * list; the input and its keyboard handling stay in FundSearch so nothing swaps under the
- * reader's caret mid-typing.
+ * The search field's results: a listbox the field owns. The caret never leaves the input, which
+ * points at the highlighted option by id (`optionId`), so a screen reader hears each one.
  *
  * Search matches are ordered by text relevance only. The one ranked list is the trending list
- * shown for an empty field, ordered by NAV change over the past month and labelled as such —
- * ranking funds was allowed from 2026-09-22 (CLAUDE.md).
+ * shown for an empty field, ordered by NAV change over the past month and labelled as such
+ * (CLAUDE.md).
  */
-import { Command } from "cmdk";
-import { Fragment } from "react";
-import type { IndexRow } from "../../shared/artifacts";
+import { formatSignedPercent } from "../lib/format";
+import { cn } from "../lib/utils";
 
-type SearchListProps = {
-  query: string;
-  results: readonly IndexRow[];
-  highlighted: number;
-  onHighlight: (index: number) => void;
-  onChoose: (row: IndexRow) => void;
-  /** Shown above the rows, saying what a ranked list is ranked by. */
-  heading?: string | undefined;
-  /** How many leading rows are recents, so they can carry their own heading. */
-  recentCount?: number;
-  /** A short figure per fund code, shown on the row's right (the trending list's change). */
-  notes?: ReadonlyMap<number, string> | undefined;
+export type SearchOption = {
+  code: number;
+  name: string;
+  /** What else tells the fund apart: its category, or its fund house where that isn't known. */
+  detail: string;
+  /** NAV change over the past month, in percent. The trending list only. */
+  change?: number;
 };
 
-const identity = (row: IndexRow) => `${row[1]}|${row[2]}|${row[3]}`;
+export type SearchGroup = { heading: string | null; options: SearchOption[] };
 
-export default function SearchList({
-  query,
-  results,
+export const LIST_ID = "fund-search-results";
+export const optionId = (code: number) => `${LIST_ID}-${code}`;
+
+export function SearchList({
+  groups,
+  message,
   highlighted,
   onHighlight,
   onChoose,
-  heading,
-  recentCount = 0,
-  notes,
-}: SearchListProps) {
-  const active = results[highlighted];
-
-  // Three pairs of schemes share a name, house and category exactly. They are different
-  // schemes with different histories, and the AMFI code is the only thing that separates
-  // them, so show it on those rows — and only there, so the rest stay readable.
-  const keys = results.map(identity);
-  const ambiguous = new Set(keys.filter((key, index) => keys.indexOf(key) !== index));
-
+}: {
+  groups: readonly SearchGroup[];
+  /** Said in place of options: still loading, nothing matched, or the list didn't load. */
+  message: string | null;
+  highlighted: number | null;
+  onHighlight: (code: number) => void;
+  onChoose: (code: number) => void;
+}) {
   return (
-    <Command
-      shouldFilter={false}
-      label={heading ?? "Matching funds"}
-      value={active ? String(active[0]) : ""}
-      className="mt-2 overflow-hidden rounded-xl border border-line bg-raised"
-      id="fund-search-results"
+    <div
+      // Pressing anywhere in the list keeps the caret in the field, whose blur closes the list.
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute inset-x-0 top-full z-20 mt-2 max-h-[min(30rem,70dvh)] overflow-y-auto rounded-xl border border-line bg-raised py-2 shadow-card"
     >
-      {recentCount > 0 ? (
-        <p data-list-heading className="border-b border-line px-4 pt-3 pb-2 text-xs text-mute-text">
-          Recently opened
+      {message === null ? null : (
+        <p role="status" className="px-4 py-2 text-sm text-mute-text">
+          {message}
         </p>
-      ) : heading ? (
-        <p data-list-heading className="border-b border-line px-4 pt-3 pb-2 text-xs text-mute-text">
-          {heading}
-        </p>
-      ) : null}
-      <Command.List className="max-h-80 overflow-y-auto py-1">
-        {results.length === 0 ? (
-          <Command.Empty className="px-4 py-3 text-sm text-mute-text">
-            No fund matches “{query}”. Only Direct plans with a growth option are covered.
-          </Command.Empty>
-        ) : null}
-
-        {results.map((row, index) => (
-          <Fragment key={row[0]}>
-            {index === recentCount && recentCount > 0 && heading ? (
-              <p className="border-t border-line px-4 pt-3 pb-2 text-xs text-mute-text">{heading}</p>
-            ) : null}
-            <Command.Item
-              value={String(row[0])}
-              onSelect={() => onChoose(row)}
-              onPointerMove={() => onHighlight(index)}
-              className="cursor-pointer px-4 py-2 data-[selected=true]:bg-surface"
-            >
-              <span className="block text-ink">{row[1]}</span>
-              <span className="flex items-baseline justify-between gap-3 text-sm text-mute-text">
-                <span>
-                  {row[3] ? `${row[2]}, ${row[3]}` : row[2]}
-                  {ambiguous.has(identity(row)) ? `, code ${row[0]}` : ""}
+      )}
+      <div role="listbox" id={LIST_ID} aria-label="Funds">
+        {groups.map((group, index) => (
+          <div key={group.heading} role="group" aria-label={group.heading ?? "Matching funds"}>
+            {group.heading === null ? null : (
+              <p data-list-heading="" className={cn("px-4 pb-1 text-sm text-mute-text", index === 0 ? "pt-1" : "pt-3")}>
+                {group.heading}
+              </p>
+            )}
+            {group.options.map((option) => (
+              <div
+                key={option.code}
+                id={optionId(option.code)}
+                role="option"
+                aria-selected={option.code === highlighted}
+                onPointerMove={() => onHighlight(option.code)}
+                onClick={() => onChoose(option.code)}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between gap-4 px-4 py-2",
+                  option.code === highlighted && "bg-surface",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block">{option.name}</span>
+                  <span className="block text-sm text-mute-text">{option.detail}</span>
                 </span>
-                {notes?.has(row[0]) ? (
+                {option.change === undefined ? null : (
                   <span
-                    data-trend-change={notes.get(row[0])?.includes("%") ? "" : undefined}
-                    className={`tabular shrink-0 font-medium ${
-                      notes.get(row[0])?.startsWith("−")
-                        ? "text-loss"
-                        : notes.get(row[0])?.includes("%")
-                          ? "text-teal"
-                          : "text-mute-text"
-                    }`}
+                    data-trend-change=""
+                    className={cn("tabular shrink-0 text-sm", option.change < 0 ? "text-loss" : "text-teal")}
                   >
-                    {notes.get(row[0])}
+                    {formatSignedPercent(option.change)}
                   </span>
-                ) : null}
-              </span>
-            </Command.Item>
-          </Fragment>
+                )}
+              </div>
+            ))}
+          </div>
         ))}
-      </Command.List>
-    </Command>
+      </div>
+    </div>
   );
 }

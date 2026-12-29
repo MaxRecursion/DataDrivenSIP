@@ -131,7 +131,7 @@ test.describe("the calendar and the charts", () => {
 
   test("an open chart redraws when the theme changes", async ({ page }) => {
     await page.goto("/f/119775");
-    await page.getByRole("button", { name: /The full curve/ }).click();
+    await page.getByRole("button", { name: /XIRR by date/ }).click();
     await expect(page.locator("[data-spread-chart] canvas").first()).toBeVisible();
 
     /** uPlot paints into a canvas, so a stale chart is invisible to the DOM. Read the pixels. */

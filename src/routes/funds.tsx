@@ -12,40 +12,45 @@
  *
  * The rows are prerendered from the index the build already has, so the markup a crawler reads is
  * the finished list rather than a spinner. In the browser the same list is rebuilt from
- * `index.json` when a reader arrives here by client-side navigation.
+ * `index.json` when a reader arrives here by client-side navigation. Each category opens in place;
+ * the links inside a closed one are in the HTML all the same (components/details-row.tsx).
+ *
+ * Some categories differ only in a plural ("Equity Scheme - Mid Cap Fund" and "Equity Schemes -
+ * Mid Cap Fund" are both published). They are listed as published: merging them is a decision
+ * about the data, which belongs in the pipeline.
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { IndexRow } from "../../shared/artifacts";
+import { DetailsRow } from "../components/details-row";
+import { Message } from "../components/message";
 import { buildDirectory, directoryCount } from "../lib/directory";
 import { loadIndex, peekIndex } from "../lib/data";
 import { setHead } from "../lib/head";
 import { FUNDS_TITLE, fundsDescription } from "../lib/seo";
 import { fundPath } from "../lib/url";
 
+/** What the list is waiting on, when it isn't here yet. */
+type Pending = "loading" | "failed";
+
 export function FundsPage() {
   // Seeded by the prerender and by main.tsx, so the first render on both sides of hydration has
   // the whole list and produces identical markup.
-  const [rows, setRows] = useState<IndexRow[]>(() => peekIndex() ?? []);
-  // `loadIndex` never rejects: a failed fetch resolves to an empty list, and that result is cached
-  // for the session. So an empty list after a load is a failure, not a list still on its way, and
-  // saying "loading" forever would be claiming something that will never happen.
-  const [settled, setSettled] = useState(() => peekIndex() !== null);
+  const [rows, setRows] = useState<IndexRow[] | Pending>(() => peekIndex() ?? "loading");
+  const loading = rows === "loading";
 
   useEffect(() => {
-    if (settled) return;
+    if (!loading) return;
     let live = true;
     void loadIndex().then((loaded) => {
-      if (!live) return;
-      setRows(loaded);
-      setSettled(true);
+      if (live) setRows(loaded ?? "failed");
     });
     return () => {
       live = false;
     };
-  }, [settled]);
+  }, [loading]);
 
-  const groups = buildDirectory(rows);
+  const groups = typeof rows === "string" ? [] : buildDirectory(rows);
   const count = directoryCount(groups);
 
   useEffect(() => {
@@ -54,73 +59,55 @@ export function FundsPage() {
     setHead({ title: FUNDS_TITLE, description: fundsDescription(count), path: "/funds" });
   }, [count]);
 
+  // A link to a category opens it. Native `<details>` only does that for something inside it.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (count === 0 || hash.length < 2) return;
+    document.getElementById(hash.slice(1))?.setAttribute("open", "");
+  }, [hash, count]);
+
+  if (rows === "failed") {
+    return (
+      <Message
+        title="Couldn’t load the fund list"
+        action={{ label: "Try again", onClick: () => setRows("loading") }}
+      >
+        Check your connection and try again.
+      </Message>
+    );
+  }
+
   return (
-    <section className="max-w-[65ch] 2xl:max-w-none">
-      <h1 className="font-display text-3xl leading-tight text-balance">
-        Every mutual fund covered
-      </h1>
-      <p className="mt-3 text-mute-text">
-        All of them, by category. Each one has a page naming the date of the month its history
-        came out strongest on, and saying how much that was worth.
+    <section aria-busy={loading}>
+      <h1 className="text-3xl">All funds</h1>
+      <p className="mt-2 text-mute-text">
+        {loading ? "Loading the fund list…" : `${count} funds, all Direct plans with the growth option.`}
       </p>
 
-      {count === 0 ? (
-        <p className="mt-6 text-mute-text">
-          {settled
-            ? "The fund list didn’t load. Check your connection and reload the page."
-            : "The fund list is still loading."}
-        </p>
-      ) : (
-        <>
-          <p className="mt-2 text-sm text-mute-text">
-            {count} funds in {groups.length} categories, listed alphabetically.
-          </p>
-
-          {/*
-           * Jump links, because a thousand rows is a long scroll on a phone — as running text
-           * rather than as chips. AMFI publishes seventy-odd categories, several of them long,
-           * and a button apiece filled the screen before a single fund appeared.
-           *
-           * Some of those categories differ only in a plural ("Equity Scheme - Mid Cap Fund" and
-           * "Equity Schemes - Mid Cap Fund" are both published). They are listed as published:
-           * merging them is a decision about the data, which belongs in the pipeline, and a
-           * directory that quietly renamed a category would disagree with the fund pages under it.
-           */}
-          <details className="mt-6">
-            <summary className="cursor-pointer text-sm text-mute-text">Jump to a category</summary>
-            <nav aria-label="Categories" className="mt-3 text-sm leading-relaxed text-mute-text">
-              {groups.map((group, index) => (
-                <span key={group.slug}>
-                  {index > 0 ? ", " : null}
-                  <a href={`#${group.slug}`} className="underline decoration-line underline-offset-2">
-                    {group.category}
-                  </a>
-                </span>
+      <div className="mt-4">
+        {groups.map((group) => (
+          <DetailsRow
+            key={group.slug}
+            id={group.slug}
+            level="h2"
+            title={group.category}
+            count={group.funds.length}
+          >
+            <ul className="gap-x-8 sm:columns-2">
+              {group.funds.map((fund) => (
+                <li key={fund.code} className="break-inside-avoid">
+                  <Link
+                    to={fundPath(fund.code)}
+                    className="block py-1.5 text-sm underline decoration-line underline-offset-4 focus-visible:outline-2 focus-visible:outline-marigold"
+                  >
+                    {fund.label}
+                  </Link>
+                </li>
               ))}
-            </nav>
-          </details>
-
-          {groups.map((group) => (
-            <section key={group.slug} id={group.slug} className="mt-10 scroll-mt-4">
-              <h2 className="font-display text-xl text-ink">{group.category}</h2>
-              <ul className="mt-3 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2 2xl:grid-cols-4">
-                {group.funds.map((fund) => (
-                  <li key={fund.code} className="text-sm leading-relaxed">
-                    <Link
-                      to={fundPath(fund.code)}
-                      className="text-ink underline decoration-line underline-offset-2 focus-visible:ring-2 focus-visible:ring-teal"
-                    >
-                      {fund.name}
-                      {fund.ambiguous ? ` (scheme ${fund.code})` : ""}
-                    </Link>{" "}
-                    <span className="text-mute-text">{fund.house}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </>
-      )}
+            </ul>
+          </DetailsRow>
+        ))}
+      </div>
     </section>
   );
 }

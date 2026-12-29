@@ -18,68 +18,67 @@
  * now checks the sentence against `verdictOf`'s own truth table.
  */
 
-import { SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD } from "./copy";
+import { MIN_WINDOWS, SPREAD_THRESHOLD_PP, STABILITY_THRESHOLD } from "./copy";
 
 export type FaqEntry = { question: string; answer: string };
 
+/**
+ * The first rolling 3-year stretch needs 36 months and each later one adds a month, so 24
+ * stretches is a little under five years of instalments.
+ */
+const MIN_HISTORY_YEARS = Math.round((MIN_WINDOWS + 35) / 12);
+
 export const HOME_FAQ: readonly FaqEntry[] = [
   {
-    question: "Does the date of the month I run my SIP on actually matter?",
+    question: "Does the SIP date actually matter?",
     answer:
-      "For most funds, barely. Across the funds covered here the gap between the strongest and " +
-      "weakest date of the month is usually around a tenth of a percentage point of XIRR, which " +
-      "on a corpus built over a decade is a few thousand rupees. This tool still names one date, " +
-      "because picking a date and automating it beats deliberating every month, and then it says " +
-      "plainly how little the choice was worth.",
+      "For most funds, barely. The gap between the best and worst date is usually around a tenth " +
+      "of a percentage point of XIRR. Missing one instalment nearly always costs more than " +
+      "picking the best date over a typical one, so pick a date when the money will be in your " +
+      "account and automate it.",
   },
   {
-    question: "How is the date chosen?",
+    question: "How is the best date chosen?",
     answer:
-      "For each fund, a monthly SIP is simulated on every date from the 1st to the 28th over the " +
-      "fund's published NAV history, after the cleaning described below, and each one's XIRR is " +
-      "solved by bisection. The date " +
-      "named is simply the one with the highest full-history XIRR, with ties going to the earlier " +
-      "date. Nothing is weighted, smoothed or tuned.",
+      "We simulate a monthly SIP on every date from the 1st to the 28th over the fund's full NAV " +
+      "history and work out the XIRR of each, which is its yearly return. The date with the " +
+      "highest XIRR is the best date. On a tie, the earlier date is used.",
   },
   {
-    question: "What does a verdict of noise mean?",
+    question: "What do the labels mean?",
     answer:
-      "That the 28 dates finished close enough together that the difference between them is not " +
-      "evidence of a date effect. Two things are tested: whether the strongest and weakest dates " +
-      `sit more than ${SPREAD_THRESHOLD_PP} percentage points of XIRR apart, and whether the ` +
-      "ordering of dates repeated between the two halves of the fund's history (a split-half " +
-      `correlation above ${STABILITY_THRESHOLD.toFixed(2)}). A fund that passes neither is noise, ` +
-      "one that passes one is marginal, and only a fund that passes both is meaningful. Noise is " +
-      "a correct answer, not a failure to find one, and it is the answer for most funds.",
+      "Two tests decide the label. The first is whether the best and worst dates are more than " +
+      `${SPREAD_THRESHOLD_PP} percentage points of XIRR apart. The second is whether the same dates ` +
+      "did well in both halves of the fund's history, which needs a correlation above " +
+      `${STABILITY_THRESHOLD.toFixed(2)}. A fund that passes neither is labelled "Date barely ` +
+      'matters", one that passes one is "Thin edge", and one that passes both is "Date made a ' +
+      `difference". With less than about ${MIN_HISTORY_YEARS} years of history, the label is ` +
+      '"Too early to tell".',
   },
   {
     question: "Why do the dates stop at the 28th?",
     answer:
-      "Because February has no 29th in three years out of four. A SIP set for the 30th is not a " +
-      "monthly instruction at all — it will be moved or missed several times a year — so dates " +
-      "from the 1st to the 28th are the only ones that mean the same thing every month.",
+      "February has only 28 days in most years. A SIP set for the 29th, 30th or 31st would be " +
+      "moved or missed in some months, so those dates can't be compared fairly.",
   },
   {
-    question: "Does this tell me which mutual fund to invest in?",
+    question: "Does Tithi tell me which fund to buy?",
     answer:
-      "No, and it never will. There is no ranking of funds here, in the interface, the copy or " +
-      "the data. The question it answers is which date of the month, for one fund you have " +
-      "already chosen. It is an educational tool, not investment advice.",
+      "No. It only compares dates within a fund you have already chosen, and it is not investment " +
+      "advice. The one list ordered by returns is in the search box: the five funds whose NAV " +
+      "rose most over the past month.",
   },
   {
     question: "Where does the data come from?",
     answer:
-      "AMFI's published NAVs, via mfapi.in, refreshed nightly. Each fund's history is cleaned " +
-      "before it is used: single bad prints are dropped, and a series is cut at a re-denomination " +
-      "or at a gap longer than 60 days. A fund whose history had to be cut is always marked " +
-      "reduced confidence, because a truncated series must not be presented as the fund's whole life.",
+      "NAVs published by AMFI, fetched from mfapi.in every night. We remove single wrong prices. " +
+      "If a fund has a gap longer than 60 days or its unit value was reset, we use only the " +
+      "history after that and say so on its page.",
   },
   {
-    question: "Will the answer change over time?",
+    question: "Will the best date change?",
     answer:
-      "It can. The figures are recomputed nightly from the full history, so a fund's strongest " +
-      "date can move as new NAVs arrive — and on a fund whose verdict is noise, it moves more " +
-      "easily, because the dates were never far apart. That instability is itself the point: a " +
-      "date that changes when one month is added was never worth rearranging your money for.",
+      "It can, because the figures are recalculated every night. When the dates are close " +
+      "together, one more month of NAVs can be enough to change it.",
   },
 ];

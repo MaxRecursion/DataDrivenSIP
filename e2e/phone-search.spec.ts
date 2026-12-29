@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 /**
  * The search box on a phone.
  *
- * Its results list opens in the flow, under the field, so it is exactly as wide as the field is.
+ * Its results list opens under the field and is exactly as wide as the field is.
  * The Organic redesign put the mark and the field on one row, which on a phone left the field a
  * column about 200px wide: a fund house wrapped to one word a line and the verdict ran off the
  * right edge. This holds the two things that broke — the field's width, and nothing leaving the
@@ -23,7 +23,7 @@ for (const path of ["/", "/f/119775"]) {
 
     const m = await page.evaluate(() => {
       const input = document.querySelector("#fund-search")!.getBoundingClientRect();
-      const rows = [...document.querySelectorAll("[cmdk-item]")].map((row) => row.getBoundingClientRect().right);
+      const rows = [...document.querySelectorAll("[role=option]")].map((row) => row.getBoundingClientRect().right);
       return {
         viewport: window.innerWidth,
         scrollWidth: document.documentElement.scrollWidth,

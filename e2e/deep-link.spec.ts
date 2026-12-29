@@ -141,8 +141,8 @@ test("schemes that look identical are told apart by their code", async ({ page }
   // would be choosing between two rows they cannot tell apart.
   const options = page.getByRole("option").filter({ hasText: "Sundaram Small Cap Fund" });
   await expect(options).toHaveCount(2);
-  await expect(options.filter({ hasText: "code 119588" })).toHaveCount(1);
-  await expect(options.filter({ hasText: "code 119589" })).toHaveCount(1);
+  await expect(options.filter({ hasText: "scheme 119588" })).toHaveCount(1);
+  await expect(options.filter({ hasText: "scheme 119589" })).toHaveCount(1);
 });
 
 test("searching a fund goes to its page", async ({ page }) => {

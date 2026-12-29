@@ -12,9 +12,9 @@ const KOTAK = { code: 119775, cohort: true };
 const NO_COHORT = { code: 103490 };
 
 const TRIGGERS = {
-  curve: "The full curve",
+  curve: "XIRR by date",
   confidence: "How confident is this?",
-  matters: "What actually matters",
+  matters: "What a missed instalment costs",
 } as const;
 
 /** React reports a hydration mismatch through console.error, so nothing may be logged. */
@@ -77,10 +77,10 @@ test("the caption states the span the zoomed axis is hiding", async ({ page }) =
   await trigger(page, TRIGGERS.curve).click();
 
   // Without this number a zoomed axis turns a tenth of a point into a mountain range.
-  await expect(page.getByText(/Top to bottom of this chart is [\d.]+ pp of XIRR/)).toBeVisible();
+  await expect(page.getByText(/The shortest and tallest bars are [\d.]+ pp of XIRR apart/)).toBeVisible();
 });
 
-test("the confidence section puts this fund's spread beside a typical one", async ({ page }) => {
+test("the confidence section says what gap is typical for this much history", async ({ page }) => {
   const errors = watchForErrors(page);
 
   await page.goto(`/f/${KOTAK.code}`);
@@ -88,9 +88,8 @@ test("the confidence section puts this fund's spread beside a typical one", asyn
   await trigger(page, TRIGGERS.confidence).click();
 
   const body = page.locator("[data-disclosure='confidence']");
-  await expect(body).toContainText("Its 28 dates differ by");
   // D21's whole ask: show the comparison rather than assert it.
-  await expect(body).toContainText(/for a fund with a similar length of history/);
+  await expect(body).toContainText(/Funds with this much history typically have a gap of about [\d.]+ pp/);
   expect(errors).toEqual([]);
 });
 
@@ -100,8 +99,8 @@ test("a fund with no comparable peers claims no comparison", async ({ page }) =>
   await trigger(page, TRIGGERS.confidence).click();
 
   const body = page.locator("[data-disclosure='confidence']");
-  await expect(body).toContainText("too few published funds");
-  await expect(body).not.toContainText("for a fund with a similar length of history");
+  await expect(body).toContainText("Too few funds have this much history");
+  await expect(body).not.toContainText("typically have a gap");
 });
 
 test("the missed instalment never appears as an average without its range", async ({ page }) => {
@@ -115,7 +114,7 @@ test("the missed instalment never appears as an average without its range", asyn
   await expect(body).toContainText(/anywhere from ₹[\d,]+ to ₹[\d,]+/);
   await expect(body).toContainText("not a promise");
   // The one thing the arithmetic cannot know gets the last word.
-  await expect(body).toContainText("funded on whichever date you pick");
+  await expect(body).toContainText("the money is in your account on the date you pick");
 });
 
 test("a keyboard alone opens a section", async ({ page }) => {
@@ -127,7 +126,7 @@ test("a keyboard alone opens a section", async ({ page }) => {
 
   await expect(trigger(page, TRIGGERS.matters)).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("[data-disclosure='matters']")).toContainText(
-    "funded on whichever date you pick",
+    "the money is in your account on the date you pick",
   );
 });
 
@@ -151,7 +150,7 @@ test("opening a section leaves the answer above it alone", async ({ page }) => {
  * requests it. The rest check the charts agree with the answer, structurally rather than by
  * pinning a number a nightly refresh would move.
  */
-const isApex = (url: string) => /\/assets\/(core|bar|radialBar)\.esm-/.test(url);
+const isApex = (url: string) => /\/assets\/(core|bar)\.esm-/.test(url);
 
 test("ApexCharts is not requested until a section that uses it is opened", async ({ page }) => {
   const requested: string[] = [];
@@ -177,17 +176,17 @@ test("the confidence section draws its gauges and the stretches each date led", 
   await expect(page.locator("[data-chart='confidence']")).toBeVisible();
   await expect(page.locator("[data-chart='stretches-led'] svg.apexcharts-svg")).toHaveCount(1);
 
-  // One column per SIP date, and the one marked is the day the headline names.
+  // One column per SIP date, and the one marked is the date the answer names.
   const items = page.locator("[data-chart='stretches-led'] [data-led-date]");
   await expect(items).toHaveCount(28);
-  const marked = page.locator("[data-chart='stretches-led'] [data-led-date]", { hasText: "the named day" });
+  const marked = page.locator("[data-chart='stretches-led'] [data-led-date]", { hasText: "the best date" });
   await expect(marked).toHaveCount(1);
   const heading = (await page.locator("#answer-heading").textContent()) ?? "";
   expect(heading).toContain(String(await marked.getAttribute("data-led-date")));
   expect(errors).toEqual([]);
 });
 
-test("the what-matters bars set a date's worth beside one missed instalment", async ({ page }) => {
+test("the bars set a date's worth beside one missed instalment", async ({ page }) => {
   const errors = watchForErrors(page);
   await page.goto(`/f/${KOTAK.code}`);
   await ready(page);
@@ -195,6 +194,6 @@ test("the what-matters bars set a date's worth beside one missed instalment", as
 
   const chart = page.locator("[data-chart='matters']");
   await expect(chart).toContainText(/Missing one instalment cost ₹[\d,]+/);
-  await expect(chart).toContainText(/Picking the \d+(st|nd|rd|th) over a typical day/);
+  await expect(chart).toContainText(/Picking the \d+(st|nd|rd|th) over a typical date/);
   expect(errors).toEqual([]);
 });

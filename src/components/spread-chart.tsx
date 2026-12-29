@@ -1,5 +1,5 @@
 /**
- * The full curve: every date's return as a bar, with the selected day in marigold.
+ * XIRR by date: every date's return as a bar, with the best date in marigold.
  *
  * The y-axis is zoomed to this fund's own range, which is the only way a tenth of a percentage
  * point is visible at all — and is also exactly how a chart lies. The caption underneath states
@@ -17,14 +17,16 @@ import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { FundArtifact } from "../../shared/artifacts";
-import { formatPp, ordinal } from "../lib/format";
+import { formatXirr, ordinal } from "../lib/format";
 import { useThemeKey } from "../lib/use-theme";
 import { useRootScale, useWide } from "../lib/use-wide";
 
-/** Reserved so opening the section doesn't shift what is under it (D13: CLS 0). */
-/** At 16px root; scaled with it on a large screen (useRootScale). */
+/**
+ * Reserved so opening the section doesn't shift what is under it (D13: CLS 0). At a 16px root;
+ * scaled with it on a large screen (useRootScale).
+ */
 const BASE_HEIGHT = 208;
-const WIDE_HEIGHT = 106;
+const WIDE_HEIGHT = 132;
 
 type SpreadChartProps = {
   fund: FundArtifact;
@@ -51,7 +53,7 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
   const scale = useRootScale();
   const wide = useWide();
   const HEIGHT = Math.round((wide ? WIDE_HEIGHT : BASE_HEIGHT) * scale);
-  const axisFont = `${Math.round(11 * scale)}px Figtree, system-ui, sans-serif`;
+  const axisFont = `${Math.round(12 * scale)}px Figtree, system-ui, sans-serif`;
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
       fund.dates.map((row) => (predicate(row.d) ? row.xirr : null));
 
     // Two series rather than one with per-bar fills: uPlot colours a series, so splitting the
-    // selected day out is how it gets its own colour without reaching for the
+    // best date out is how it gets its own colour without reaching for the
     // bars path builder's display facets, which are far easier to get subtly wrong.
     const data: uPlot.AlignedData = [
       dates,
@@ -91,7 +93,9 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
       cursor: { show: false },
       legend: { show: false },
       scales: {
-        x: { time: false },
+        // Half a bar of room at each end: left to the data's own range, uPlot centred the 1st and
+        // the 28th on the plot's edges and clipped both to half their width.
+        x: { time: false, range: [0.4, 28.6] },
         y: {
           // Zoomed to the data. Padded so the tallest bar isn't flush against the top edge and
           // the shortest still has a visible body.
@@ -107,6 +111,8 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
           grid: { show: false },
           ticks: { show: false },
           font: axisFont,
+          // One line of labels. Left at uPlot's default 50px, the axis took half a short chart.
+          size: Math.round(26 * scale),
           // Chosen here rather than filtered from uPlot's own splits: left to itself it picked
           // ticks that my filter then blanked, and the axis came out labelled "15" and nothing
           // else. A 28-bar chart whose bars can't be identified is a decoration.
@@ -119,13 +125,16 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
           ticks: { show: false },
           font: axisFont,
           size: Math.round(52 * scale),
-          values: (_u, splits) => splits.map((value) => `${value.toFixed(2)}%`),
+          // Enough decimals to tell two gridlines apart: on a fund whose dates span 0.007 pp, two
+          // printed the axis as "6.79%" twice.
+          values: (_u, splits, _axis, _space, step) =>
+            splits.map((value) => `${value.toFixed(step < 0.01 ? 3 : 2)}%`),
         },
       ],
       series: [
         {},
-        series("Other SIP days", colours.neutral),
-        series("Best SIP day", colours.answer),
+        series("Other dates", colours.neutral),
+        series("Best SIP date", colours.answer),
       ],
     };
 
@@ -143,7 +152,7 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
       chart.destroy();
     };
     // themeKey: a canvas keeps the colours it was drawn with, so a theme switch has to redraw it.
-  }, [fund, answer, HEIGHT, axisFont, themeKey]);
+  }, [fund, answer, HEIGHT, axisFont, scale, themeKey]);
 
   return (
     <div data-spread-chart="">
@@ -158,22 +167,22 @@ export default function SpreadChart({ fund, answer }: SpreadChartProps) {
               data-bar-date={row.d}
               data-answer={row.d === answer ? "" : undefined}
             >
-              {ordinal(row.d)}: {formatPp(row.xirr)}
-              {row.d === answer ? ", best SIP day" : ""}
+              {ordinal(row.d)}: {formatXirr(row.xirr)}%
+              {row.d === answer ? ", best SIP date" : ""}
             </li>
           );
         })}
       </ul>
 
       {/* Colour is never the only cue (§6.5): the groups are named here in text as well. */}
-      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute-text">
+      <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute-text">
         <span className="flex items-center gap-1.5">
           <span className="size-3 shrink-0 rounded-sm bg-marigold" />
-          Best SIP day, the {ordinal(answer)}
+          The {ordinal(answer)}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="size-3 shrink-0 rounded-sm bg-line" />
-          Other SIP days
+          Other dates
         </span>
       </p>
     </div>

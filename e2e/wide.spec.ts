@@ -25,9 +25,10 @@ const SCREENS = [
  *
  * A fund can also leave the data, and then its page is simply gone: 148750 dropped out on
  * 2026-11-28. 118794 took its place as one of the tallest dashboards at 1920×960 in a sweep of
- * all 1030 published funds on 2026-12-15 (seven tied, at 854px of grid).
+ * all 1030 published funds on 2026-12-15 (seven tied, at 854px of grid). 120497 and 120560 were the
+ * two tallest of 1036 on 2026-12-29: a cut history adds a warning to a card that is already full.
  */
-const FUNDS = [119775, 151713, 145137, 148507, 118794, 151040, 151113];
+const FUNDS = [119775, 151713, 145137, 148507, 118794, 151040, 151113, 120497, 120560];
 
 for (const screen of SCREENS) {
   test.describe(`${screen.name} (${screen.width}×${screen.height})`, () => {

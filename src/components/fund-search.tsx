@@ -1,149 +1,176 @@
 /**
  * The one required input (spec §6.1): type a fund, get its page.
  *
- * The input element is always mounted and owns its own keyboard handling, so nothing is
- * swapped under the caret when the results chunk arrives. index.json loads on the first
- * keystroke, never on page load, and the highlighted fund's data is prefetched so choosing
- * it feels instant.
+ * index.json loads on the first keystroke, never on page load, and the highlighted fund's data is
+ * prefetched so choosing it feels instant. The results lie over the page rather than in it, so
+ * opening them moves nothing.
  *
  * Clicked (or arrowed into) while empty, it shows recently opened funds, then the funds whose
  * NAV rose most over the past month (trending.json). Not on focus: the home page autofocuses
  * this field, and a list that opened on arrival would cover the page before anyone asked.
  */
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { indexRowFrom, type IndexRow, type Trending } from "../../shared/artifacts";
 import { loadIndex, loadTrending, prefetchFund } from "../lib/data";
-import { verdictLabel } from "../lib/compare";
-import { formatPp, formatSignedPercent } from "../lib/format";
 import { readRecents } from "../lib/memory";
 import { searchFunds } from "../lib/search";
+import { displayName, shortName } from "../lib/seo";
 import { fundPath } from "../lib/url";
-
-const SearchList = lazy(() => import("./search-list"));
+import { LIST_ID, SearchList, optionId, type SearchGroup, type SearchOption } from "./search-list";
 
 const DEBOUNCE_MS = 120;
 
+const RECENT_HEADING = "Recently opened";
+const TRENDING_HEADING = "Biggest NAV gains over the past month";
+
+type Listing = {
+  /** What this was built for, so a slow answer is never taken for the current one. */
+  query: string;
+  groups: SearchGroup[];
+  message: string | null;
+};
+
+type Row = { code: number; name: string; house: string; category?: string; monthPct?: number };
+
+/**
+ * A few schemes are published under a name another scheme shares, and the AMFI code is the only
+ * thing that separates them. It is shown on those rows and only there.
+ */
+function optionsFrom(rows: readonly Row[]): SearchOption[] {
+  const names = rows.map((row) => shortName(row.name));
+  return rows.map((row, index) => ({
+    code: row.code,
+    name: displayName(row, names.indexOf(names[index]!) !== names.lastIndexOf(names[index]!)),
+    detail: row.category || row.house,
+    ...(row.monthPct === undefined ? {} : { change: row.monthPct }),
+  }));
+}
+
 export function FundSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<IndexRow[]>([]);
-  const [highlighted, setHighlighted] = useState(0);
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [highlighted, setHighlighted] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
-  /** Non-null while the list is showing trending funds rather than search matches. */
-  const [trending, setTrending] = useState<Trending | null>(null);
-  const [recentCount, setRecentCount] = useState(0);
 
-  const index = useRef<IndexRow[] | null>(null);
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
-  const ensureIndex = useCallback(async (): Promise<IndexRow[]> => {
-    index.current ??= await loadIndex();
-    return index.current;
+  const options = listing?.groups.flatMap((group) => group.options) ?? [];
+  const shown = open && listing !== null;
+
+  /** Moves the highlight, and warms the fund the reader is most likely to choose. */
+  const highlight = useCallback((code: number | null) => {
+    setHighlighted(code);
+    if (code !== null) prefetchFund(code);
   }, []);
 
-  const run = useCallback(
-    async (value: string): Promise<IndexRow[]> => {
-      const rows = await ensureIndex();
-      const hits = searchFunds(rows, value);
-      setTrending(null);
-      setRecentCount(0);
-      setResults(hits);
-      setHighlighted(0);
-      // Warm the fund the reader is most likely to choose.
-      if (hits[0]) prefetchFund(hits[0][0]);
-      return hits;
+  const show = useCallback(
+    (next: Listing) => {
+      // The reader has typed on, or cleared the field, while this was loading.
+      if (input.current?.value !== next.query) return;
+      setListing(next);
+      highlight(next.groups[0]?.options[0]?.code ?? null);
     },
-    [ensureIndex],
+    [highlight],
+  );
+
+  const run = useCallback(
+    async (value: string): Promise<SearchOption[]> => {
+      const rows = await loadIndex();
+      if (rows === null) {
+        const message = "The fund list didn’t load. Check your connection and try again.";
+        show({ query: value, groups: [], message });
+        return [];
+      }
+      const found = optionsFrom(
+        searchFunds(rows, value).map(([code, name, house, category]) => ({ code, name, house, category })),
+      );
+      show({
+        query: value,
+        groups: found.length > 0 ? [{ heading: null, options: found }] : [],
+        message:
+          found.length > 0
+            ? null
+            : `No fund matches “${value.trim()}”. Only Direct plans with the growth option are covered.`,
+      });
+      return found;
+    },
+    [show],
   );
 
   const choose = useCallback(
-    (row: IndexRow) => {
+    (code: number) => {
       setOpen(false);
-      navigate(fundPath(row[0]));
+      setQuery("");
+      setListing(null);
+      navigate(fundPath(code));
     },
     [navigate],
   );
 
-  /** The empty field's list: trending funds, shaped as index rows so keyboard handling is shared. */
   const showEmpty = useCallback(async () => {
-    const recents = readRecents();
-    const loaded = await loadTrending();
-    if (input.current && input.current.value.trim().length > 0) return;
-
-    const recentRows: IndexRow[] = recents.map((row) =>
-      row.verdict !== undefined && row.spreadPp !== undefined
-        ? indexRowFrom({
-            code: row.code,
-            name: row.name,
-            house: row.house,
-            category: row.category,
-            verdict: row.verdict,
-            spreadPp: row.spreadPp,
-          })
-        : [row.code, row.name, row.house, row.category],
-    );
-    const seen = new Set(recentRows.map((row) => row[0]));
-    const trendRows: IndexRow[] =
-      loaded?.funds
-        .filter((row) => !seen.has(row.code))
-        .map((row) => [row.code, row.name, row.house, ""]) ?? [];
-
-    if (recentRows.length === 0 && (!loaded || loaded.funds.length === 0)) return;
-
-    setTrending(loaded);
-    setRecentCount(recentRows.length);
-    setResults([...recentRows, ...trendRows]);
-    setHighlighted(0);
+    const recents = optionsFrom(readRecents());
+    const trending = optionsFrom((await loadTrending())?.funds ?? []);
+    const seen = new Set(recents.map((option) => option.code));
+    const groups = [
+      { heading: RECENT_HEADING, options: recents },
+      { heading: TRENDING_HEADING, options: trending.filter((option) => !seen.has(option.code)) },
+    ].filter((group) => group.options.length > 0);
+    if (groups.length === 0) return;
+    show({ query: "", groups, message: null });
     setOpen(true);
-    const first = recentRows[0] ?? trendRows[0];
-    if (first) prefetchFund(first[0]);
-  }, []);
+  }, [show]);
 
   const onChange = (value: string) => {
     setQuery(value);
-    // Typing replaces the trending list at once, not after the debounce.
-    setTrending(null);
-    setRecentCount(0);
-    setOpen(value.trim().length > 0);
-    if (pending.current) clearTimeout(pending.current);
+    clearTimeout(pending.current);
     if (value.trim().length === 0) {
-      setResults([]);
+      setOpen(false);
+      setListing(null);
       return;
     }
+    // Typing replaces the empty field's list at once, not after the debounce.
+    if (listing === null || listing.query === "") {
+      setListing({ query: value, groups: [], message: "Searching…" });
+      setHighlighted(null);
+    }
+    setOpen(true);
     pending.current = setTimeout(() => void run(value), DEBOUNCE_MS);
   };
 
   const onKeyDown = async (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown" && !open && query.trim().length === 0) {
-      event.preventDefault();
-      void showEmpty();
-      return;
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setHighlighted((current) => {
-        const next = event.key === "ArrowDown" ? current + 1 : current - 1;
-        const wrapped = (next + results.length) % Math.max(1, results.length);
-        const row = results[wrapped];
-        if (row) prefetchFund(row[0]);
-        return wrapped;
-      });
-      return;
-    }
     if (event.key === "Escape") {
       setOpen(false);
       return;
     }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!shown) {
+        if (listing !== null) setOpen(true);
+        else if (query.trim().length === 0) void showEmpty();
+        return;
+      }
+      if (options.length === 0) return;
+      const from = options.findIndex((option) => option.code === highlighted);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = options[(from + step + options.length) % options.length]!;
+      highlight(next.code);
+      document.getElementById(optionId(next.code))?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     if (event.key !== "Enter") return;
 
-    // Enter flushes the debounce rather than waiting it out, so a fast typist isn't punished.
     event.preventDefault();
-    if (pending.current) clearTimeout(pending.current);
-    const hits = results.length > 0 ? results : await run(query);
-    const row = hits[Math.min(highlighted, hits.length - 1)] ?? hits[0];
-    if (row) choose(row);
+    if (listing?.query === query && highlighted !== null) {
+      if (shown) choose(highlighted);
+      return;
+    }
+    // Enter flushes the debounce rather than waiting it out, so a fast typist isn't punished.
+    if (query.trim().length === 0) return;
+    clearTimeout(pending.current);
+    const first = (await run(query))[0];
+    if (first) choose(first.code);
   };
 
   // "/" jumps to the field, unless the reader is already typing somewhere.
@@ -175,44 +202,26 @@ export function FundSearch({ autoFocus = false }: { autoFocus?: boolean }) {
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => void onKeyDown(event)}
         onFocus={() => setOpen(query.trim().length > 0)}
+        onBlur={() => setOpen(false)}
         onClick={() => {
           if (query.trim().length === 0) void showEmpty();
         }}
         role="combobox"
-        aria-expanded={open}
-        aria-controls="fund-search-results"
-        className="w-full rounded-xl border border-line bg-raised px-4 py-3 text-ink 2xl:py-2 outline-none focus-visible:ring-2 focus-visible:ring-marigold"
+        aria-autocomplete="list"
+        aria-expanded={shown}
+        aria-controls={LIST_ID}
+        aria-activedescendant={shown && highlighted !== null ? optionId(highlighted) : undefined}
+        className="w-full rounded-xl border border-line bg-raised px-4 py-3 text-ink outline-none focus-visible:ring-2 focus-visible:ring-marigold 2xl:py-2"
       />
 
-      {open ? (
-        <Suspense fallback={null}>
-          <SearchList
-            query={query}
-            results={results}
-            heading={trending ? "Trending: biggest NAV gains over the past month" : undefined}
-            recentCount={recentCount}
-            notes={(() => {
-              const notes = new Map<number, string>();
-              for (const row of results) {
-                if (row[4] !== undefined && typeof row[5] === "number") {
-                  notes.set(row[0], `${verdictLabel(row[4])} · ${formatPp(row[5])}`);
-                }
-              }
-              if (trending) {
-                const recentCodes = new Set(results.slice(0, recentCount).map((row) => row[0]));
-                for (const row of trending.funds) {
-                  if (!recentCodes.has(row.code)) {
-                    notes.set(row.code, `${formatSignedPercent(row.monthPct)} in a month`);
-                  }
-                }
-              }
-              return notes.size > 0 ? notes : undefined;
-            })()}
-            highlighted={highlighted}
-            onHighlight={setHighlighted}
-            onChoose={choose}
-          />
-        </Suspense>
+      {shown ? (
+        <SearchList
+          groups={listing.groups}
+          message={listing.message}
+          highlighted={highlighted}
+          onHighlight={setHighlighted}
+          onChoose={choose}
+        />
       ) : null}
     </div>
   );

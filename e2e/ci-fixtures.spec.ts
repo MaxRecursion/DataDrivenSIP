@@ -47,13 +47,13 @@ test("a code outside the frozen set falls back to the shell rather than a stale 
   await expect(page.getByText(/isn.t covered/i)).toBeVisible();
 });
 
-test("the synthetic meaningful fund exercises that branch of the headline", async ({ page }) => {
+test("the synthetic meaningful fund exercises that branch of the answer", async ({ page }) => {
   await page.goto("/f/900001");
   await expect(page.locator("#answer-heading")).toBeVisible();
-  await expect(page.getByRole("main")).toContainText("above the middle of the month");
+  await expect(page.getByRole("main")).toContainText("wide enough to notice");
 });
 
-test("the synthetic marginal fund exercises that branch of the headline", async ({ page }) => {
+test("the synthetic marginal fund exercises that branch of the answer", async ({ page }) => {
   await page.goto("/f/900002");
   await expect(page.locator("#answer-heading")).toBeVisible();
   await expect(page.getByRole("main")).toContainText("but by very little");

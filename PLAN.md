@@ -1,5 +1,28 @@
 # SIP Date Planner — design and implementation plan
 
+> ## Amendment, 2026-12-29 — the interface was cut back
+>
+> The user asked for an audit of every screen and for everything that didn't earn its place to go.
+> No artifact, engine convention, threshold, URL or schema changed. What did:
+>
+> - **The fund page says each thing once (§6, D1, D7).** The answer card is the date, one chip, one
+>   sentence and three figures. The glance strip, the today line, the rupee sentence and the
+>   paperwork line are gone or folded into one comparison above the calendar. D7's table of
+>   headlines lives on as `readingOf` in `src/lib/copy.ts`, which now writes the chip as well as the
+>   sentence. They used to disagree on 237 short-history funds.
+> - **The labels are plain words.** `noise` reads "Date barely matters", `meaningful` reads "Date
+>   made a difference", and under 24 windows the label is "Too early to tell" whatever the verdict.
+> - **The sections (§6.5)** are "XIRR by date", "What a missed instalment costs" and "How confident
+>   is this?". The dashboard's inner toggles are gone, because the shorter copy fits without them.
+> - **The home page and `/funds`** keep all their content in the prerendered HTML, in native
+>   `<details>` rows. `/funds` went from 61,000px to 4,800px tall on a phone.
+> - **cmdk is out** (§6.3 and the stack table). The search list is a plain listbox over the page.
+> - **Theme controls moved from the header to the footer.**
+> - **D13 gets a correction.** Its "one font preload" left Figtree unused: `font-display: optional`
+>   drops a face that misses the first paint, so body text was always the fallback. Three files are
+>   preloaded now, the ₹ and the minus sign Caprasimo never had come from Figtree, and LCP and CLS were measured again after the change.
+
+
 > ## Amendment, 2026-09-27 — the pages are made findable
 >
 > The user asked for the site to be SEO friendly. What was there: a canonical, an og title and an

@@ -3,14 +3,15 @@ import type { DateResult, FundArtifact } from "../../shared/artifacts";
 import { ledSeries, sharePercent, stabilityPercent } from "./charts";
 
 describe("stabilityPercent", () => {
-  it("maps the −1 to 1 score onto a 0 to 100 gauge", () => {
-    expect(stabilityPercent(-1)).toBe(0);
-    expect(stabilityPercent(0)).toBe(50);
+  it("draws the score at its own length, so a weak one looks weak", () => {
+    expect(stabilityPercent(0.1)).toBeCloseTo(10, 10);
+    expect(stabilityPercent(0.6)).toBeCloseTo(60, 10);
     expect(stabilityPercent(1)).toBe(100);
   });
 
-  it("puts the 0.60 verdict threshold at 80, where the gauge marks it", () => {
-    expect(stabilityPercent(0.6)).toBeCloseTo(80, 10);
+  it("draws nothing for an order that reversed", () => {
+    expect(stabilityPercent(-0.547)).toBe(0);
+    expect(stabilityPercent(0)).toBe(0);
   });
 
   it("says nothing rather than drawing a zero when stability couldn't be measured", () => {

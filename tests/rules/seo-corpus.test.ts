@@ -13,6 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { FundArtifact, IndexRow, Meta } from "../../shared/artifacts";
 import { pickAnswer } from "../../src/lib/answer";
+import { verdictLabel } from "../../src/lib/copy";
 import { buildDirectory, directoryCount } from "../../src/lib/directory";
 import { fundDescription, fundTitle, sharedNames } from "../../src/lib/seo";
 
@@ -73,18 +74,17 @@ describe("every published fund page", () => {
     expect(trimmed.length, "no trimmed funds to check — has D21 stopped cutting series?").toBeGreaterThan(0);
     for (const fund of trimmed) {
       const description = descriptionOf(fund);
-      expect(description, `${fund.code}`).not.toContain("instalments of NAV history");
+      expect(description, `${fund.code}`).not.toContain("months of NAV history");
       expect(description, `${fund.code}`).toContain("NAV history from");
     }
   });
 
-  it("uses the same verdict words the page's own chip does", () => {
-    // Noise, Thin edge, Date effect (verdictLabel). A result that says one thing and a page that
-    // says another is a reader who clicked on a promise the page doesn't keep.
+  it("carries the label on the page's own chip", () => {
+    // A result that says one thing and a page that says another is a reader who clicked on a
+    // promise the page doesn't keep.
     for (const fund of funds) {
-      const description = descriptionOf(fund).toLowerCase();
-      const expected = { noise: "noise", marginal: "thin edge", meaningful: "date effect" }[fund.verdict];
-      expect(description, `${fund.code} ${fund.verdict}`).toContain(expected);
+      const label = verdictLabel(fund, pickAnswer(fund));
+      expect(descriptionOf(fund), `${fund.code} ${fund.verdict}`).toContain(`. ${label}: all 28 dates within`);
     }
   });
 

@@ -66,7 +66,7 @@ test.describe("the rupee glyph, magnified", () => {
 
   test("renders in the rupee line", async ({ page }) => {
     await page.goto("/f/119775");
-    const rupeeLine = page.getByText(/on a notional ₹10,000 a month/);
+    const rupeeLine = page.getByText(/on ₹10,000 a month for/);
     await expect(rupeeLine).toBeVisible();
     await rupeeLine.screenshot({ path: `${OUT}/rupee-glyph-3x.png` });
   });
@@ -79,7 +79,7 @@ for (const width of [390, 1280]) {
 
     test("all three open", async ({ page }) => {
       await page.goto("/f/119775");
-      for (const name of ["The full curve", "How confident is this?", "What actually matters"]) {
+      for (const name of ["XIRR by date", "How confident is this?", "What a missed instalment costs"]) {
         await page.getByRole("button", { name, exact: true }).click();
       }
       // The chart is a lazy chunk inside a lazy chunk; without this the shot can catch its gap.

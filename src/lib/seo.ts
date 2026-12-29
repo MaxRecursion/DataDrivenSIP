@@ -16,11 +16,12 @@
  *   which date of the month to run a SIP in one named fund. So every title and description names
  *   the fund and states that fund's own answer, rather than repeating a generic phrase 1001 times.
  * - A description that oversells gets rewritten by Google and disappoints the reader who clicks.
- *   These say the date and the verdict, including when the verdict is "noise" — which is the
+ *   These say the date and the verdict, including when it is that the date barely matters — which is the
  *   honest answer for most funds, and the one the product exists to give.
  */
 import type { FundArtifact, IndexRow } from "../../shared/artifacts";
 import type { Answer } from "./answer";
+import { verdictLabel } from "./copy";
 import { formatNavDate, formatPp, ordinal } from "./format";
 
 export const SITE_NAME = "Tithi";
@@ -43,8 +44,8 @@ export const AUTHOR = { name: "Akshay Kulkarni", url: "https://maxrecursion.dev"
 /** The one sentence the site is about, for the home page and as a fallback. */
 export function siteDescription(count?: number): string {
   return (
-    "Which date of the month to run your mutual fund SIP, from the full published NAV history " +
-    `of ${count && count > 0 ? `${count} ` : ""}Indian funds — with an honest read on how little the date usually matters.`
+    "Which date of the month to run your mutual fund SIP, from the full NAV history of " +
+    `${count && count > 0 ? `${count} ` : ""}Indian funds. For most of them the date barely matters, and each page shows by how much.`
   );
 }
 
@@ -167,25 +168,22 @@ export function fundTitle(
  * content signal, not a keyword win.
  */
 export function fundDescription(
-  fund: Pick<FundArtifact, "name" | "code" | "spreadPp" | "instalments" | "verdict" | "trimmedFrom">,
+  fund: Pick<
+    FundArtifact,
+    "name" | "code" | "spreadPp" | "stability" | "windows" | "instalments" | "verdict" | "trimmedFrom"
+  >,
   answer: Answer,
   disambiguate = false,
 ): string {
-  // The page's own chip says Noise, Thin edge or Date effect (`verdictLabel`). The search result
-  // uses the same words, so what someone reads before clicking is what they find after.
-  const verdict =
-    fund.verdict === "noise"
-      ? "date is noise"
-      : fund.verdict === "marginal"
-        ? "a thin edge"
-        : "a date effect";
   // A trimmed fund's series starts where its usable history does, not where the fund does
   // (PLAN.md D21), and CLAUDE.md forbids presenting a cut series as the fund's whole life.
   const history = fund.trimmedFrom
-    ? `${fund.instalments} instalments, NAV history from ${formatNavDate(fund.trimmedFrom)}`
-    : `${fund.instalments} instalments of NAV history`;
-  const rest = `: ${verdict}, all 28 dates within ${formatPp(fund.spreadPp)} of XIRR. ${history}.`;
-  const lead = `The ${ordinal(answer.date)} is the strongest SIP date for `;
+    ? `${fund.instalments} months, NAV history from ${formatNavDate(fund.trimmedFrom)}`
+    : `${fund.instalments} months of NAV history`;
+  // The label is the one on the page's own chip, so what someone reads before clicking is what
+  // they find after.
+  const rest = `. ${verdictLabel(fund, answer)}: all 28 dates within ${formatPp(fund.spreadPp)} of XIRR. ${history}.`;
+  const lead = `The ${ordinal(answer.date)} is the best SIP date for `;
   const name = displayName(fund, disambiguate, DESCRIPTION_LIMIT - lead.length - rest.length);
   return `${lead}${name}${rest}`;
 }
@@ -440,9 +438,9 @@ export function llmsTxt(
     "",
     `Tithi answers one question: on which day of the month (1 to 28) would a monthly SIP in a given ` +
       `Indian mutual fund have earned the highest full-history XIRR. Each fund has its own page ` +
-      `naming that date, how far apart the best and worst dates were, and an honest verdict. ` +
-      `For most funds the verdict is "noise": the date barely matters. That is a correct result, ` +
-      `not an error. It is not investment advice and does not rank funds.`,
+      `naming that date, how far apart the best and worst dates were, and a label for how much ` +
+      `the date matters. For most funds the label is "Date barely matters". ` +
+      `It is not investment advice and does not rank funds.`,
     "",
     `Data covers ${fundCount} funds, with NAV history up to ${navAsOf} (source: mfapi.in, from AMFI).`,
     "",
@@ -466,7 +464,8 @@ export function llmsTxt(
     "",
     "- The answer is the SIP date, from 1 to 28, with the greatest full-history XIRR; ties go to the earliest date.",
     "- `spreadPp` is the XIRR gap in percentage points between the best and worst date.",
-    "- `verdict` is one of a fixed set; \"noise\" means the date does not reliably matter for that fund.",
+    "- `verdict` is one of `noise` (the page says \"Date barely matters\"), `marginal` (\"Thin edge\") and `meaningful` (\"Date made a difference\").",
+    "- Under 24 `windows`, the page says \"Too early to tell\" whatever the verdict is.",
     "- Past XIRR does not predict future returns. Mutual fund investments are subject to market risks.",
     "",
   ].join("\n");

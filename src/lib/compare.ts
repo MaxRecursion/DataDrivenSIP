@@ -1,16 +1,11 @@
 /**
- * Short decision copy: verdict chip, a tapped date vs the named day, today vs the named day,
- * and a one-line share string. Pure. None of this chooses the date — pickAnswer still does.
+ * Short decision copy: any date against the best one, today against the best one, and a one-line
+ * share string. Pure. None of this chooses the date — pickAnswer still does.
  */
-import type { DateResult, FundArtifact, Verdict } from "../../shared/artifacts";
+import type { DateResult, FundArtifact } from "../../shared/artifacts";
 import type { Answer } from "./answer";
+import { verdictLabel } from "./copy";
 import { formatPp, formatRupees, ordinal } from "./format";
-
-export function verdictLabel(verdict: Verdict): string {
-  if (verdict === "noise") return "Noise";
-  if (verdict === "marginal") return "Thin edge";
-  return "Date effect";
-}
 
 /** Dates with the highest and lowest XIRR. Ties go to the earlier date. */
 export function xirrExtremes(fund: FundArtifact, answer: Answer): { highest: DateResult; lowest: DateResult } {
@@ -23,87 +18,45 @@ export function xirrExtremes(fund: FundArtifact, answer: Answer): { highest: Dat
   return { highest, lowest };
 }
 
-/**
- * A second sentence after the corpus rupee line, only when the XIRR extremes are a different
- * pair of dates. The rupee line stays about final value (D1); this names the rate extremes.
- */
-export function xirrExtremesLine(fund: FundArtifact, answer: Answer): string | null {
-  const { highest, lowest } = xirrExtremes(fund, answer);
-  if (highest.d === lowest.d) return null;
-  return `The highest and lowest XIRR were on the ${ordinal(highest.d)} and the ${ordinal(lowest.d)}.`;
+/** "a 0.10 pp lower XIRR than the 26th". The best date is the highest, so it is never "higher". */
+function behind(best: DateResult, other: DateResult): string {
+  const gap = best.xirr - other.xirr;
+  const than = `the ${ordinal(best.d)}`;
+  return gap === 0 ? `the same XIRR as ${than}` : `a ${formatPp(gap)} lower XIRR than ${than}`;
 }
 
-export function mattersGlance(perInstalment: number, edgeRupees: number): string {
-  if (perInstalment > Math.abs(edgeRupees)) {
-    return "Missing one instalment costs more than picking this date over a typical one.";
-  }
-  return "For this fund a missed instalment and the date spread are closer than usual.";
-}
-
-export function compareDayCopy(named: DateResult, other: DateResult): string {
-  const nthNamed = ordinal(named.d);
-  const nthOther = ordinal(other.d);
-  if (other.d === named.d) return `The ${nthNamed} is the named day.`;
-
-  const xirrGap = other.xirr - named.xirr;
-  const rupeeGap = other.corpus - named.corpus;
-  if (xirrGap === 0) {
-    return `The ${nthOther} and the ${nthNamed} have the same full-history XIRR.`;
-  }
-  const side = xirrGap < 0 ? "below" : "above";
+/** The reader's own date against the best one, in XIRR and then in rupees. */
+export function compareDayCopy(best: DateResult, other: DateResult): string {
+  if (other.d === best.d) return `The ${ordinal(best.d)} is this fund's best SIP date.`;
+  const rupees = other.corpus - best.corpus;
+  // The highest rate and the highest total can be different dates, so the two can point opposite ways.
   const money =
-    rupeeGap === 0
-      ? "The notional SIP ended in the same rupees."
-      : `Notional SIP ended ${formatRupees(Math.abs(rupeeGap))} ${rupeeGap < 0 ? "lower" : "higher"}.`;
-  return `The ${nthOther} sits ${formatPp(Math.abs(xirrGap))} ${side} the ${nthNamed}. ${money}`;
+    rupees === 0
+      ? "and ended level"
+      : `${rupees < 0 ? "and" : "but"} ended ${formatRupees(Math.abs(rupees))} ${rupees < 0 ? "lower" : "higher"}`;
+  return (
+    `The ${ordinal(other.d)} has ${behind(best, other)}, ${money} on ₹10,000 a month. ` +
+    // The cost of moving, stated as a fact beside the gap. It doesn't say whether moving is worth it.
+    "Moving a SIP takes a fund house form."
+  );
 }
 
-export function todayCopy(
-  today: number,
-  named: DateResult,
-  todayRow: DateResult | undefined,
-): string {
-  const nthToday = ordinal(today);
-  const nthNamed = ordinal(named.d);
-  if (today > 28 || todayRow === undefined) {
-    return `Today is the ${nthToday}, which is not a SIP date. The named day is the ${nthNamed}.`;
+/** What stands in for a comparison until the reader names a date of their own. */
+export function todayCopy(today: number, best: DateResult, row: DateResult | undefined): string {
+  if (today > 28 || row === undefined) {
+    return "Today isn't a SIP date, so the calendar is compared with the 28th.";
   }
-  if (today === named.d) return `Today is the named day, the ${nthNamed}.`;
-  if (todayRow.xirr === named.xirr) {
-    return `Today is the ${nthToday}, same full-history XIRR as the ${nthNamed}.`;
-  }
-  const side = todayRow.xirr < named.xirr ? "below" : "above";
-  return `Today is the ${nthToday}, ${formatPp(Math.abs(todayRow.xirr - named.xirr))} ${side} the ${nthNamed}.`;
+  if (today === best.d) return `Today, the ${ordinal(today)}, is this fund's best SIP date.`;
+  return `Today, the ${ordinal(today)}, has ${behind(best, row)}.`;
 }
 
 export function shareCopy(fund: FundArtifact, answer: Answer): string {
-  const nth = ordinal(answer.date);
-  const label = verdictLabel(fund.verdict).toLowerCase();
-  return `${fund.name}: the ${nth}, ${label}, ${formatPp(fund.spreadPp)} range. Not advice.`;
-}
-
-export function stickyCopy(fund: FundArtifact, answer: Answer): string {
-  return `The ${ordinal(answer.date)} · ${verdictLabel(fund.verdict)} · ${formatPp(fund.spreadPp)} range`;
-}
-
-/**
- * Factual AMC-friction line once the reader has named their own SIP day. It does not say
- * whether moving is worth it — only that a date change is paperwork, next to this fund's
- * verdict. Null when they have not said a day, or already SIP on the named day.
- */
-export function paperworkCopy(sipDay: number | null, namedDay: number, verdict: Verdict): string | null {
-  if (sipDay === null || sipDay === namedDay) return null;
-  if (verdict === "noise") {
-    return "Changing a SIP date at the AMC is a form. This fund called that spread noise.";
-  }
-  if (verdict === "marginal") {
-    return "Changing a SIP date at the AMC is a form. This fund called the edge thin.";
-  }
-  return "Changing a SIP date at the AMC is a form. This fund found a date effect.";
+  const label = verdictLabel(fund, answer).toLowerCase();
+  return `${fund.name}: best SIP date is the ${ordinal(answer.date)} (${label}, ${formatPp(fund.spreadPp)} between best and worst). Not advice.`;
 }
 
 /** Local last-visit note. Not a quarter-on-quarter log — we have no published history of picks. */
 export function namedDayShiftCopy(previous: number, current: number): string | null {
   if (previous === current) return null;
-  return `When you last opened this page, it named the ${ordinal(previous)}.`;
+  return `When you last visited, this was the ${ordinal(previous)}.`;
 }

@@ -11,7 +11,7 @@ export type FundResult = { ok: true; fund: FundArtifact } | { ok: false; reason:
 
 let version: string | null = null;
 let versionRequest: Promise<string | null> | null = null;
-let indexRequest: Promise<IndexRow[]> | null = null;
+let indexRequest: Promise<IndexRow[] | null> | null = null;
 let seededIndex: IndexRow[] | null = null;
 const funds = new Map<number, Promise<FundResult>>();
 const seeded = new Map<number, FundArtifact>();
@@ -66,6 +66,10 @@ export function loadFund(code: number, fetcher: typeof fetch = fetch): Promise<F
   })();
 
   funds.set(code, request);
+  // A failure isn't an answer worth keeping: the next ask has to be able to succeed.
+  void request.then((result) => {
+    if (!result.ok && result.reason === "unavailable") funds.delete(code);
+  });
   return request;
 }
 
@@ -107,18 +111,24 @@ export function peekIndex(): IndexRow[] | null {
   return seededIndex;
 }
 
-/** Loaded on the first keystroke, never on page load (spec §9). */
-export function loadIndex(fetcher: typeof fetch = fetch): Promise<IndexRow[]> {
+/**
+ * Loaded on the first keystroke, never on page load (spec §9). Null when it couldn't be read,
+ * which is not the same as an index with no matching fund in it, and isn't cached.
+ */
+export function loadIndex(fetcher: typeof fetch = fetch): Promise<IndexRow[] | null> {
   indexRequest ??= (async () => {
     try {
       const response = await fetcher("/data/index.json");
-      if (!isJson(response)) return [];
-      const rows = (await response.json()) as IndexRow[];
-      seededIndex ??= rows;
-      return rows;
+      if (isJson(response)) {
+        const rows = (await response.json()) as IndexRow[];
+        seededIndex ??= rows;
+        return rows;
+      }
     } catch {
-      return [];
+      // Handled below, with the answer that wasn't JSON.
     }
+    indexRequest = null;
+    return null;
   })();
   return indexRequest;
 }

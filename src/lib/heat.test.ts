@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_INTENSITY, heatForMonth, heatSpanPp } from "./heat";
+import { MIN_INTENSITY, heatForMonth } from "./heat";
 
 /** Each date's own XIRR, which is both what the cell prints and what the shading compares. */
 const xirrs = (byDate: Record<number, number>) =>
@@ -87,16 +87,5 @@ describe("heatForMonth", () => {
 
   it("returns an empty map for an empty input", () => {
     expect(heatForMonth(new Map(), 10).size).toBe(0);
-  });
-});
-
-describe("heatSpanPp", () => {
-  it("measures the weakest date to the strongest, whatever the baseline is", () => {
-    expect(heatSpanPp(xirrs({ 5: 16.9, 12: 16.94, 24: 16.92 }))).toBeCloseTo(0.04, 10);
-  });
-
-  it("is zero for an empty input and for a fund whose dates are identical", () => {
-    expect(heatSpanPp(new Map())).toBe(0);
-    expect(heatSpanPp(xirrs({ 1: 12, 2: 12 }))).toBe(0);
   });
 });
